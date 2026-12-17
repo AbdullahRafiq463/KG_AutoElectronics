@@ -3,58 +3,152 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import * as z from "zod";
 import { motion, AnimatePresence } from "framer-motion";
-import { Calendar, Clock, CheckCircle2, ChevronRight, Loader2, Sparkles } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronRight,
+  Loader2,
+  Sparkles,
+  Upload,
+  AlertCircle,
+  MessageSquare,
+  X,
+} from "lucide-react";
 import { Heading } from "@/components/ui/heading";
 import { Button } from "@/components/ui/button";
+import {
+  enquirySubmissionSchema,
+  type EnquirySubmissionInput,
+} from "@/lib/enquiries/schema";
+import { SITE_CONFIG } from "@/lib/config/site";
 
-const formSchema = z.object({
-  name: z.string().min(2, "Name must be at least 2 characters."),
-  email: z.string().email("Invalid email address."),
-  phone: z.string().min(10, "Phone number must be at least 10 digits."),
-  make: z.string().min(2, "Vehicle make is required."),
-  model: z.string().min(1, "Vehicle model is required."),
-  service: z.string().min(1, "Please select a service."),
-  message: z.string().optional(),
-  date: z.string().min(1, "Please select a preferred date."),
-  time: z.string().min(1, "Please select a preferred time."),
-});
-
-type FormData = z.infer<typeof formSchema>;
+const MAX_FILES = 3;
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "application/pdf"]);
 
 export default function Appointment() {
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null);
+  const [submittedVehicle, setSubmittedVehicle] = useState<string>("");
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     formState: { errors },
     reset,
-  } = useForm<FormData>({
-    resolver: zodResolver(formSchema),
+  } = useForm<EnquirySubmissionInput>({
+    resolver: zodResolver(enquirySubmissionSchema),
     defaultValues: {
-      name: "",
+      customer_name: "",
       email: "",
       phone: "",
-      make: "",
-      model: "",
-      service: "",
-      message: "",
-      date: "",
-      time: "",
+      vehicle_make: "",
+      vehicle_model: "",
+      vehicle_year: "",
+      vehicle_registration: "",
+      service_label: "",
+      fault_description: "",
+      preferred_contact_method: "phone",
+      preferred_date: "",
+      preferred_time: "",
+      website: "",
     },
   });
 
-  const onSubmit = async (data: FormData) => {
-    setIsSubmitting(true);
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    setIsSubmitting(false);
-    setIsSuccess(true);
-    reset();
+  const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(event.target.files ?? []);
+    setFileError(null);
+
+    if (selected.length > MAX_FILES) {
+      setFileError(`Please select up to ${MAX_FILES} files.`);
+      return;
+    }
+
+    for (const file of selected) {
+      if (!ALLOWED_MIME_TYPES.has(file.type)) {
+        setFileError(`"${file.name}" is not a JPEG, PNG, or PDF file.`);
+        return;
+      }
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        setFileError(`"${file.name}" exceeds the 5 MB limit.`);
+        return;
+      }
+    }
+
+    setAttachments(selected);
   };
+
+  const removeAttachment = (index: number) => {
+    setAttachments((prev) => prev.filter((_, idx) => idx !== index));
+    setFileError(null);
+  };
+
+  const onSubmit = async (data: EnquirySubmissionInput) => {
+    if (fileError) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("customer_name", data.customer_name);
+      formData.append("email", data.email);
+      formData.append("phone", data.phone);
+      formData.append("vehicle_make", data.vehicle_make);
+      formData.append("vehicle_model", data.vehicle_model);
+      if (data.vehicle_year) formData.append("vehicle_year", data.vehicle_year);
+      if (data.vehicle_registration) {
+        formData.append("vehicle_registration", data.vehicle_registration);
+      }
+      if (data.service_label) formData.append("service_label", data.service_label);
+      formData.append("fault_description", data.fault_description);
+      formData.append("preferred_contact_method", data.preferred_contact_method);
+      if (data.preferred_date) formData.append("preferred_date", data.preferred_date);
+      if (data.preferred_time) formData.append("preferred_time", data.preferred_time);
+      formData.append("source_page", typeof window !== "undefined" ? window.location.pathname : "/");
+      formData.append("website", data.website || "");
+
+      for (const file of attachments) {
+        formData.append("attachments", file);
+      }
+
+      const response = await fetch("/api/enquiries", {
+        method: "POST",
+        body: formData,
+      });
+
+      const payload = await response.json().catch(() => null);
+
+      if (!response.ok || !payload?.ok || !payload?.referenceNumber) {
+        const message =
+          payload?.error?.message ||
+          "Unable to submit your enquiry right now. Please try again or contact us on WhatsApp.";
+        setSubmitError(message);
+        return;
+      }
+
+      setSubmittedVehicle(`${data.vehicle_make} ${data.vehicle_model}`.trim());
+      setSubmittedRef(payload.referenceNumber);
+      setAttachments([]);
+      reset();
+    } catch {
+      setSubmitError(
+        "A network error prevented your enquiry from being saved. Please check your connection and try again."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const whatsappFollowUpUrl = submittedRef
+    ? `${SITE_CONFIG.whatsappUrl}?text=${encodeURIComponent(
+        `Hi KG Auto Electronics, I just submitted repair enquiry ${submittedRef}${
+          submittedVehicle ? ` for my ${submittedVehicle}` : ""
+        }.`
+      )}`
+    : SITE_CONFIG.whatsappUrl;
 
   return (
     <section id="booking" className="relative py-24 bg-[#141414] overflow-hidden">
@@ -64,14 +158,14 @@ export default function Appointment() {
 
       <div className="max-w-4xl mx-auto px-6 relative z-10">
         <Heading
-          badge="Secure Booking"
-          title="Schedule Your Diagnostics & Repair"
-          subtitle="Reserve a local drive-in repair slot in Oldham or pre-register your mail-in module. Our technical team will follow up instantly."
+          badge="Repair Enquiry"
+          title="Submit Your Diagnostics & Repair Enquiry"
+          subtitle="Send your vehicle and fault details for a local drive-in diagnostic in Oldham or UK mail-in repair. Our engineering team will review your request and follow up."
         />
 
         <div className="relative glass-card rounded-2xl p-8 sm:p-12 border border-white/5 bg-[#090909]/60 shadow-2xl">
           <AnimatePresence mode="wait">
-            {!isSuccess ? (
+            {!submittedRef ? (
               <motion.form
                 key="form"
                 initial={{ opacity: 0 }}
@@ -80,26 +174,46 @@ export default function Appointment() {
                 onSubmit={handleSubmit(onSubmit)}
                 className="grid grid-cols-1 sm:grid-cols-2 gap-6"
               >
-                {/* Name */}
+                {/* Honeypot anti-spam field */}
+                <div className="sr-only" aria-hidden="true">
+                  <label htmlFor="enquiry-website">Website</label>
+                  <input
+                    id="enquiry-website"
+                    type="text"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    {...register("website")}
+                  />
+                </div>
+
+                {/* Customer Name */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="name" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
+                  <label
+                    htmlFor="customer_name"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
                     Your Name (Required)
                   </label>
                   <input
-                    id="name"
+                    id="customer_name"
                     type="text"
-                    {...register("name")}
+                    {...register("customer_name")}
                     placeholder="John Doe"
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   />
-                  {errors.name && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.name.message}</span>
+                  {errors.customer_name && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.customer_name.message}
+                    </span>
                   )}
                 </div>
 
                 {/* Email */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="email" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
+                  <label
+                    htmlFor="email"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
                     Email Address (Required)
                   </label>
                   <input
@@ -110,13 +224,18 @@ export default function Appointment() {
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   />
                   {errors.email && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.email.message}</span>
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.email.message}
+                    </span>
                   )}
                 </div>
 
                 {/* Phone */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="phone" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
+                  <label
+                    htmlFor="phone"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
                     Phone Number (Required)
                   </label>
                   <input
@@ -127,122 +246,275 @@ export default function Appointment() {
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   />
                   {errors.phone && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.phone.message}</span>
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.phone.message}
+                    </span>
                   )}
                 </div>
 
-                {/* Service */}
+                {/* Preferred Contact Method */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="service-select" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
-                    Select Repair Service
+                  <label
+                    htmlFor="preferred_contact_method"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Preferred Contact Method (Required)
                   </label>
                   <select
-                    id="service-select"
-                    {...register("service")}
+                    id="preferred_contact_method"
+                    {...register("preferred_contact_method")}
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   >
-                    <option value="">Choose Service...</option>
-                    <option value="clock-spring-repairs">Clock Spring Repairs</option>
-                    <option value="abs-module-programming">ABS Module Repairs</option>
-                    <option value="instrument-cluster-fixes">Instrument Cluster Repairs</option>
-                    <option value="led-tail-light-repairs">LED Tail Light Repairs</option>
-                    <option value="headlight-modules">Headlight Module Repairs</option>
-                    <option value="ecu-engine-management">ECU / Engine Management</option>
-                    <option value="diagnostics">Diagnostics & Coding</option>
+                    <option value="phone">Phone Call</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="email">Email</option>
                   </select>
-                  {errors.service && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.service.message}</span>
+                  {errors.preferred_contact_method && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.preferred_contact_method.message}
+                    </span>
                   )}
                 </div>
 
                 {/* Vehicle Make */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="make" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
-                    Vehicle Make (Required)
+                  <label
+                    htmlFor="vehicle_make"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Vehicle Manufacturer (Required)
                   </label>
                   <input
-                    id="make"
+                    id="vehicle_make"
                     type="text"
-                    {...register("make")}
+                    {...register("vehicle_make")}
                     placeholder="e.g. Mercedes, BMW, Audi"
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   />
-                  {errors.make && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.make.message}</span>
+                  {errors.vehicle_make && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.vehicle_make.message}
+                    </span>
                   )}
                 </div>
 
                 {/* Vehicle Model */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="model" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
+                  <label
+                    htmlFor="vehicle_model"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
                     Vehicle Model (Required)
                   </label>
                   <input
-                    id="model"
+                    id="vehicle_model"
                     type="text"
-                    {...register("model")}
+                    {...register("vehicle_model")}
                     placeholder="e.g. Vito, E-Class, 5-Series"
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   />
-                  {errors.model && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.model.message}</span>
+                  {errors.vehicle_model && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.vehicle_model.message}
+                    </span>
                   )}
+                </div>
+
+                {/* Vehicle Year */}
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="vehicle_year"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Vehicle Year (Optional)
+                  </label>
+                  <input
+                    id="vehicle_year"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    {...register("vehicle_year")}
+                    placeholder="e.g. 2017"
+                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
+                  />
+                  {errors.vehicle_year && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.vehicle_year.message}
+                    </span>
+                  )}
+                </div>
+
+                {/* Vehicle Registration */}
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="vehicle_registration"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Vehicle Registration (Optional)
+                  </label>
+                  <input
+                    id="vehicle_registration"
+                    type="text"
+                    {...register("vehicle_registration")}
+                    placeholder="e.g. BD67 XYZ"
+                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body uppercase"
+                  />
+                  {errors.vehicle_registration && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.vehicle_registration.message}
+                    </span>
+                  )}
+                </div>
+
+                {/* Service Category / Topic */}
+                <div className="sm:col-span-2 flex flex-col gap-2">
+                  <label
+                    htmlFor="service-select"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Repair Area (Optional)
+                  </label>
+                  <select
+                    id="service-select"
+                    {...register("service_label")}
+                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
+                  >
+                    <option value="">General Electronics Diagnostics / Not Sure</option>
+                    <option value="Clock Spring Repairs">Clock Spring / Squib Repairs</option>
+                    <option value="ABS Module Repairs">ABS Module Repairs</option>
+                    <option value="Instrument Cluster Repairs">Instrument Cluster Repairs</option>
+                    <option value="LED Tail Light Repairs">LED Tail Light Repairs</option>
+                    <option value="Headlight Module Repairs">Headlight Module Repairs</option>
+                    <option value="ECU / Engine Management">ECU / Engine Management</option>
+                    <option value="Airbag Module Resetting">Airbag Module Resetting</option>
+                    <option value="Diagnostics & Coding">Diagnostics & Coding</option>
+                  </select>
                 </div>
 
                 {/* Preferred Date */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="date" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
-                    Preferred Date
+                  <label
+                    htmlFor="preferred_date"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Preferred Date (Optional)
                   </label>
-                  <div className="relative">
-                    <input
-                      id="date"
-                      type="date"
-                      {...register("date")}
-                      className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
-                    />
-                  </div>
-                  {errors.date && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.date.message}</span>
-                  )}
+                  <input
+                    id="preferred_date"
+                    type="date"
+                    {...register("preferred_date")}
+                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
+                  />
                 </div>
 
                 {/* Preferred Time */}
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="time" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
-                    Preferred Time
+                  <label
+                    htmlFor="preferred_time"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Preferred Time Window (Optional)
                   </label>
                   <select
-                    id="time"
-                    {...register("time")}
+                    id="preferred_time"
+                    {...register("preferred_time")}
                     className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
                   >
-                    <option value="">Select Time...</option>
+                    <option value="">Any Time</option>
                     <option value="morning">Morning (09:00 - 12:00)</option>
                     <option value="afternoon">Afternoon (12:00 - 15:00)</option>
                     <option value="evening">Late Afternoon (15:00 - 18:00)</option>
                   </select>
-                  {errors.time && (
-                    <span className="text-[10px] text-primary-red font-semibold">{errors.time.message}</span>
+                </div>
+
+                {/* Fault Description */}
+                <div className="sm:col-span-2 flex flex-col gap-2">
+                  <label
+                    htmlFor="fault_description"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Fault Description, Diagnostic Codes & Part Numbers (Required)
+                  </label>
+                  <textarea
+                    id="fault_description"
+                    rows={4}
+                    {...register("fault_description")}
+                    placeholder="Describe the issue, dashboard warnings, fault codes, and any OEM part numbers (e.g. 5K0953569)."
+                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body resize-none"
+                  />
+                  {errors.fault_description && (
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {errors.fault_description.message}
+                    </span>
                   )}
                 </div>
 
-                {/* Details Message */}
+                {/* Diagnostic Photos / Documents */}
                 <div className="sm:col-span-2 flex flex-col gap-2">
-                  <label htmlFor="message" className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text">
-                    Provide Diagnostic Symptoms / Part Numbers (Optional)
+                  <label
+                    htmlFor="enquiry_attachments"
+                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                  >
+                    Diagnostic Photos or Documents (Optional — JPEG, PNG, PDF up to 5 MB each)
                   </label>
-                  <textarea
-                    id="message"
-                    rows={4}
-                    {...register("message")}
-                    placeholder="Tell us about the issue. Include any fault codes, part numbers (e.g. 5K0953569), or light warnings on your dashboard."
-                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body resize-none"
-                  />
+                  <label
+                    htmlFor="enquiry_attachments"
+                    className="flex items-center justify-center gap-2.5 w-full bg-[#141414] border border-dashed border-white/15 hover:border-primary-red/50 rounded-xl px-5 py-4 text-xs font-body text-neutral-300 cursor-pointer transition-colors"
+                  >
+                    <Upload className="w-4 h-4 text-primary-red shrink-0" />
+                    <span>
+                      {attachments.length > 0
+                        ? `${attachments.length} file(s) selected (max ${MAX_FILES})`
+                        : `Click to attach up to ${MAX_FILES} diagnostic photos or scan reports`}
+                    </span>
+                    <input
+                      id="enquiry_attachments"
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                      multiple
+                      onChange={handleFilesChange}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-1">
+                      {attachments.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="flex items-center gap-2 bg-[#141414] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-neutral-300"
+                        >
+                          <span className="truncate max-w-[200px]">{file.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => removeAttachment(idx)}
+                            className="text-neutral-400 hover:text-white"
+                            aria-label={`Remove ${file.name}`}
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {fileError && (
+                    <span className="text-[11px] text-primary-red font-semibold">{fileError}</span>
+                  )}
                 </div>
 
+                {submitError && (
+                  <div
+                    role="alert"
+                    className="sm:col-span-2 flex items-start gap-2.5 rounded-xl bg-primary-red/10 border border-primary-red/30 px-4 py-3 text-xs text-red-200 font-body"
+                  >
+                    <AlertCircle className="w-4 h-4 text-primary-red shrink-0 mt-0.5" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
                 {/* Submit button */}
-                <div className="sm:col-span-2 mt-4">
+                <div className="sm:col-span-2 mt-2">
                   <Button
                     type="submit"
                     disabled={isSubmitting}
@@ -252,11 +524,11 @@ export default function Appointment() {
                     {isSubmitting ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin mr-2" />
-                        Validating Data & Creating Booking...
+                        Submitting Your Enquiry...
                       </>
                     ) : (
                       <>
-                        Confirm Request & Reserve Slot
+                        Submit Repair Enquiry
                         <ChevronRight className="w-5 h-5 ml-1" />
                       </>
                     )}
@@ -283,25 +555,40 @@ export default function Appointment() {
                 <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-red/10 border border-primary-red/20 mb-4">
                   <Sparkles className="w-4 h-4 text-primary-red" />
                   <span className="font-heading text-[10px] font-bold uppercase tracking-wider text-primary-red">
-                    Booking Successful
+                    Reference: {submittedRef}
                   </span>
                 </div>
 
                 <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mb-3">
-                  Appointment Requested
+                  Repair Enquiry Received
                 </h3>
 
                 <p className="font-body text-sm text-neutral-400 max-w-md leading-relaxed mb-8">
-                  Your electronic repair ticket has been registered. An automotive electronics engineer will contact you via WhatsApp / email within 60 minutes to confirm your diagnostic slot or verify your mailing details.
+                  Your enquiry has been saved with reference{" "}
+                  <span className="text-white font-semibold">{submittedRef}</span>. Our automotive
+                  electronics team will review your vehicle details and contact you shortly.
                 </p>
 
-                <Button
-                  variant="outline"
-                  onClick={() => setIsSuccess(false)}
-                  className="px-8 py-3.5 rounded-xl"
-                >
-                  Create Another Ticket
-                </Button>
+                <div className="flex flex-col sm:flex-row items-center gap-3">
+                  <a href={whatsappFollowUpUrl} target="_blank" rel="noopener noreferrer">
+                    <Button variant="primary" className="px-6 py-3.5 rounded-xl">
+                      <MessageSquare className="w-4 h-4 mr-2" />
+                      Message on WhatsApp ({submittedRef})
+                    </Button>
+                  </a>
+
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setSubmittedRef(null);
+                      setSubmittedVehicle("");
+                      setSubmitError(null);
+                    }}
+                    className="px-8 py-3.5 rounded-xl"
+                  >
+                    Submit Another Enquiry
+                  </Button>
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
