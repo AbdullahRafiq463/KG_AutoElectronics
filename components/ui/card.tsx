@@ -55,6 +55,11 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
       mouseY.set(0);
     };
 
+    const spotlight = useTransform(
+                [mouseX, mouseY],
+                ([mx, my]) =>
+                  `radial-gradient(400px circle at ${mx}px ${my}px, rgba(255, 45, 45, 0.08) 0%, transparent 80%)`
+              );
     const mergedRef = (node: HTMLDivElement | null) => {
       cardRef.current = node;
       if (typeof ref === "function") ref(node);
@@ -82,11 +87,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
           <motion.div
             className="absolute -inset-px rounded-2xl pointer-events-none opacity-0 group-hover/card:opacity-100 transition-opacity duration-300 z-0"
             style={{
-              background: useTransform(
-                [mouseX, mouseY],
-                ([mx, my]) =>
-                  `radial-gradient(400px circle at ${mx}px ${my}px, rgba(255, 45, 45, 0.08) 0%, transparent 80%)`
-              ),
+              background: spotlight,
             }}
           />
         )}

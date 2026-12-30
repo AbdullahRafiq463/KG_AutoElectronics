@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ShieldCheck, Cpu, ArrowRight, PhoneCall, Sparkles, Wrench, CheckCircle2 } from "lucide-react";
+import { ArrowRight, PhoneCall, Sparkles, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface HeroProps {

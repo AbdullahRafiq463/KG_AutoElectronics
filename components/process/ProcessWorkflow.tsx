@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Car, Package, CheckCircle2, Clock, ShieldCheck, MapPin, Send } from "lucide-react";
+import { Car, Package, CheckCircle2, Clock } from "lucide-react";
 import { Heading } from "@/components/ui/heading";
 
 const driveInSteps = [

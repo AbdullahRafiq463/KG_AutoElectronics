@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowUpRight, ArrowRight, Compass, ShieldAlert, Cpu, Lightbulb, Activity, RotateCcw, AlertTriangle, Disc, Gauge, HelpCircle } from "lucide-react";
+import { ArrowUpRight, ArrowRight, Compass, ShieldAlert, Cpu, Lightbulb, Disc, Gauge } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";

@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import ServicesClientPage from "@/components/services/ServicesClientPage";
-import { SERVICES_DATA } from "@/src/data/services";
+import Catalogue, { type Query } from "@/components/services/Catalogue";
+import { display } from "@/lib/services/catalogue";
+import Navbar from "@/components/layout/Navbar";
+import Footer from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
   title: "Professional Auto Electronics Repairs | KG Auto Electronics",
@@ -47,67 +50,25 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ServicesPage() {
-  const schemaMarkup = {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "BreadcrumbList",
-        "@id": "https://kgautoelectronics.com/services#breadcrumb",
-        "itemListElement": [
-          {
-            "@type": "ListItem",
-            "position": 1,
-            "name": "Home",
-            "item": "https://kgautoelectronics.com",
-          },
-          {
-            "@type": "ListItem",
-            "position": 2,
-            "name": "Services",
-            "item": "https://kgautoelectronics.com/services",
-          },
-        ],
-      },
-      {
-        "@type": "ItemList",
-        "@id": "https://kgautoelectronics.com/services#itemlist",
-        "name": "KG Auto Electronics Repair Services",
-        "description": "Comprehensive list of automotive electronic component rebuilding services",
-        "itemListElement": SERVICES_DATA.map((service, index) => ({
-          "@type": "ListItem",
-          "position": index + 1,
-          "item": {
-            "@type": "Service",
-            "name": service.title,
-            "description": service.description,
-            "provider": {
-              "@type": "AutoRepair",
-              "name": "KG Auto Electronics Ltd",
-              "telephone": "+447305330916",
-            },
-            "offers": {
-              "@type": "Offer",
-              "url": service.ebayUrl,
-              "priceCurrency": "GBP",
-              "itemCondition": "https://schema.org/RefurbishedCondition",
-              "availability": "https://schema.org/InStock",
-            },
-          },
-        })),
-      },
-    ],
-  };
-
+export default async function ServicesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Query>;
+}) {
+  if (display())
+    return (
+      <>
+        <Navbar />
+        <main className="pt-32">
+          <h1 className="sr-only">Auto electronics repair services</h1>
+          <Catalogue query={await searchParams} />
+        </main>
+        <Footer />
+      </>
+    );
   return (
-    <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schemaMarkup) }}
-      />
-      <Suspense fallback={<div className="min-h-screen bg-[#090909]" />}>
-        <ServicesClientPage />
-      </Suspense>
-    </>
+    <Suspense fallback={<div className="min-h-screen bg-[#090909]" />}>
+      <ServicesClientPage />
+    </Suspense>
   );
 }

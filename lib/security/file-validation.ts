@@ -13,13 +13,15 @@ export const ALLOWED_ATTACHMENT_MIME_TYPES = [
   "application/pdf",
 ] as const;
 
-export type AllowedAttachmentMimeType = (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number];
+export type AllowedAttachmentMimeType =
+  (typeof ALLOWED_ATTACHMENT_MIME_TYPES)[number];
 
-const EXTENSION_BY_MIME: Record<AllowedAttachmentMimeType, readonly string[]> = {
-  "image/jpeg": [".jpg", ".jpeg"],
-  "image/png": [".png"],
-  "application/pdf": [".pdf"],
-};
+const EXTENSION_BY_MIME: Record<AllowedAttachmentMimeType, readonly string[]> =
+  {
+    "image/jpeg": [".jpg", ".jpeg"],
+    "image/png": [".png"],
+    "application/pdf": [".pdf"],
+  };
 
 const CANONICAL_EXT_BY_MIME: Record<AllowedAttachmentMimeType, string> = {
   "image/jpeg": ".jpg",
@@ -35,7 +37,10 @@ export interface ValidatedAttachment {
   buffer: Buffer;
 }
 
-function matchesMagicBytes(buffer: Buffer, mimeType: AllowedAttachmentMimeType): boolean {
+function matchesMagicBytes(
+  buffer: Buffer,
+  mimeType: AllowedAttachmentMimeType,
+): boolean {
   if (buffer.length < 8) return false;
 
   if (mimeType === "image/jpeg") {
@@ -64,25 +69,29 @@ function matchesMagicBytes(buffer: Buffer, mimeType: AllowedAttachmentMimeType):
 
 export function sanitizeFilename(rawName: string): string {
   const baseName = path.basename(rawName || "attachment").trim();
-  const cleaned = baseName.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_{2,}/g, "_");
+  const cleaned = baseName
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .replace(/_{2,}/g, "_");
   return cleaned.slice(0, 120) || "attachment";
 }
 
-export async function validateUploadedAttachment(file: File): Promise<ValidatedAttachment> {
+export async function validateUploadedAttachment(
+  file: File,
+): Promise<ValidatedAttachment> {
   if (file.size <= 0) {
     throw new ValidationError(`Attachment "${file.name}" is empty.`);
   }
 
   if (file.size > MAX_ATTACHMENT_SIZE_BYTES) {
     throw new ValidationError(
-      `Attachment "${file.name}" exceeds the 5 MB per-file size limit.`
+      `Attachment "${file.name}" exceeds the 5 MB per-file size limit.`,
     );
   }
 
   const mimeType = file.type as AllowedAttachmentMimeType;
   if (!ALLOWED_ATTACHMENT_MIME_TYPES.includes(mimeType)) {
     throw new ValidationError(
-      `Attachment "${file.name}" has an unsupported file type. Only JPEG, PNG, and PDF files are permitted.`
+      `Attachment "${file.name}" has an unsupported file type. Only JPEG, PNG, and PDF files are permitted.`,
     );
   }
 
@@ -90,7 +99,7 @@ export async function validateUploadedAttachment(file: File): Promise<ValidatedA
   const allowedExts = EXTENSION_BY_MIME[mimeType];
   if (!allowedExts.includes(ext)) {
     throw new ValidationError(
-      `Attachment "${file.name}" extension does not match its declared file type.`
+      `Attachment "${file.name}" extension does not match its declared file type.`,
     );
   }
 
@@ -99,7 +108,7 @@ export async function validateUploadedAttachment(file: File): Promise<ValidatedA
 
   if (!matchesMagicBytes(buffer, mimeType)) {
     throw new ValidationError(
-      `Attachment "${file.name}" failed content signature verification.`
+      `Attachment "${file.name}" failed content signature verification.`,
     );
   }
 
@@ -116,7 +125,7 @@ export async function validateUploadedAttachment(file: File): Promise<ValidatedA
 
 export function buildPrivateAttachmentPath(
   enquiryId: string,
-  mimeType: AllowedAttachmentMimeType
+  mimeType: AllowedAttachmentMimeType,
 ): string {
   const ext = CANONICAL_EXT_BY_MIME[mimeType];
   const randomId = crypto.randomUUID();

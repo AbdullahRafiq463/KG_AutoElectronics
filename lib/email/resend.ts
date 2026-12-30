@@ -21,7 +21,7 @@ export interface EmailDispatchResult {
  * are preserved and failures are logged safely in `enquiries.email_error`.
  */
 export async function sendEnquiryNotificationEmails(
-  payload: EnquiryEmailPayload
+  payload: EnquiryEmailPayload,
 ): Promise<EmailDispatchResult> {
   let config;
   try {
@@ -38,37 +38,42 @@ export async function sendEnquiryNotificationEmails(
   const businessEmail = buildBusinessEnquiryNotificationEmail(payload);
 
   try {
-    const { error: businessError } = await resend.emails.send({
-      from: config.fromEmail,
-      to: [config.notificationEmail],
-      replyTo: payload.email,
-      subject: businessEmail.subject,
-      html: businessEmail.html,
-      text: businessEmail.text,
-    });
+    const { error: businessError } = await resend.emails.send(
+      {
+        from: config.fromEmail,
+        to: [config.notificationEmail],
+        replyTo: payload.email,
+        subject: businessEmail.subject,
+        html: businessEmail.html,
+        text: businessEmail.text,
+      },
+      { idempotencyKey: "business/" + payload.referenceNumber },
+    );
 
     if (businessError) {
       return {
         status: "failed",
-        error: businessError.message?.slice(0, 300) || "Resend delivery failed.",
+        error: "Resend delivery failed.",
       };
     }
 
     // Best-effort customer acknowledgement email; business notification already succeeded.
-    const ackEmail = buildCustomerAcknowledgementEmail(payload);
-    await resend.emails.send({
-      from: config.fromEmail,
-      to: [payload.email],
-      replyTo: config.notificationEmail,
-      subject: ackEmail.subject,
-      html: ackEmail.html,
-      text: ackEmail.text,
-    });
-
+    if (process.env.ENABLE_CUSTOMER_EMAIL === "true") {
+      const ackEmail = buildCustomerAcknowledgementEmail(payload);
+      await resend.emails
+        .send(
+          {
+            from: config.fromEmail,
+            to: [payload.email],
+            replyTo: config.notificationEmail,
+            ...ackEmail,
+          },
+          { idempotencyKey: "customer/" + payload.referenceNumber },
+        )
+        .catch(() => undefined);
+    }
     return { status: "sent", error: null };
-  } catch (err) {
-    const message =
-      err instanceof Error ? err.message.slice(0, 300) : "Unexpected email dispatch error.";
-    return { status: "failed", error: message };
+  } catch {
+    return { status: "failed", error: "Notification failed." };
   }
 }

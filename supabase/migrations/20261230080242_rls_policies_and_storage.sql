@@ -1,24 +1,10 @@
 -- Phase 1: Least-Privilege Grants, Explicit service_role Grants, RLS Policies & Private Storage Bucket
--- Non-destructive, idempotent migration for existing project rslsskcftspkmtncbual
+-- Non-destructive, one-time migration for existing project rslsskcftspkmtncbual
 
 -- ---------------------------------------------------------------------------
 -- 1. Enable RLS on all new public tables
 -- ---------------------------------------------------------------------------
-ALTER TABLE public.service_categories ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.service_vehicle_compatibility ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.service_part_numbers ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.admin_profiles ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.enquiries ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.enquiry_attachments ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ebay_sync_logs ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ebay_oauth_credentials ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.ebay_connection_status ENABLE ROW LEVEL SECURITY;
-
--- ---------------------------------------------------------------------------
--- 2. Revoke overly broad defaults & apply least-privilege table/column grants
--- ---------------------------------------------------------------------------
-REVOKE ALL ON TABLE
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.service_categories,
   public.services,
   public.service_vehicle_compatibility,
@@ -28,26 +14,10 @@ REVOKE ALL ON TABLE
   public.enquiry_attachments,
   public.ebay_sync_logs,
   public.ebay_oauth_credentials,
-  public.ebay_connection_status,
-  public.public_services
-FROM PUBLIC, anon, authenticated;
-
--- Explicit server-side service_role privileges (do not rely on implicit defaults)
-GRANT ALL PRIVILEGES ON TABLE
-  public.service_categories,
-  public.services,
-  public.service_vehicle_compatibility,
-  public.service_part_numbers,
-  public.admin_profiles,
-  public.enquiries,
-  public.enquiry_attachments,
-  public.ebay_sync_logs,
-  public.ebay_oauth_credentials,
-  public.ebay_connection_status,
-  public.public_services
+  public.ebay_connection_status
 TO service_role;
 
-GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT SELECT ON public.public_services TO service_role;
 GRANT EXECUTE ON FUNCTION public.set_updated_at() TO service_role;
 
 -- Public catalogue read access: prefer public.public_services view as the
@@ -77,7 +47,7 @@ GRANT SELECT (
   ebay_category_name,
   featured_rank,
   is_active,
-  is_published
+  is_published, environment, listing_status, last_synced_at
 ) ON TABLE public.services TO anon, authenticated;
 
 -- Authenticated admin read/update access (filtered further by RLS)
@@ -95,16 +65,10 @@ GRANT UPDATE (enquiry_status, internal_notes) ON TABLE public.enquiries TO authe
 -- anon/authenticated. Only service_role (server-side backend) may access it.
 
 -- ---------------------------------------------------------------------------
--- 3. Public Catalogue Policies (idempotent; active & published listings only)
+-- 3. Public Catalogue Policies (one-time; active & published listings only)
 -- ---------------------------------------------------------------------------
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'service_categories'
-      AND policyname = 'Public reads categories with published services'
-  ) THEN
     CREATE POLICY "Public reads categories with published services"
       ON public.service_categories
       FOR SELECT
@@ -117,42 +81,20 @@ BEGIN
             AND s.is_active = true
             AND s.is_published = true
         )
-        OR EXISTS (
-          SELECT 1
-          FROM public.admin_profiles ap
-          WHERE ap.user_id = (SELECT auth.uid())
-            AND ap.is_active = true
-        )
-      );
-  END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'services'
-      AND policyname = 'Public reads active published services'
-  ) THEN
+      );
+
+
     CREATE POLICY "Public reads active published services"
       ON public.services
       FOR SELECT
       TO anon, authenticated
       USING (
-        (is_active = true AND is_published = true)
-        OR EXISTS (
-          SELECT 1
-          FROM public.admin_profiles ap
-          WHERE ap.user_id = (SELECT auth.uid())
-            AND ap.is_active = true
-        )
-      );
-  END IF;
+        (environment = 'production' AND listing_status = 'active' AND last_synced_at BETWEEN now() - interval '6 hours' AND now() AND is_active = true AND is_published = true)
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'service_vehicle_compatibility'
-      AND policyname = 'Public reads compatibility for published services'
-  ) THEN
+      );
+
+
     CREATE POLICY "Public reads compatibility for published services"
       ON public.service_vehicle_compatibility
       FOR SELECT
@@ -165,21 +107,10 @@ BEGIN
             AND s.is_active = true
             AND s.is_published = true
         )
-        OR EXISTS (
-          SELECT 1
-          FROM public.admin_profiles ap
-          WHERE ap.user_id = (SELECT auth.uid())
-            AND ap.is_active = true
-        )
-      );
-  END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'service_part_numbers'
-      AND policyname = 'Public reads part numbers for published services'
-  ) THEN
+      );
+
+
     CREATE POLICY "Public reads part numbers for published services"
       ON public.service_part_numbers
       FOR SELECT
@@ -192,24 +123,13 @@ BEGIN
             AND s.is_active = true
             AND s.is_published = true
         )
-        OR EXISTS (
-          SELECT 1
-          FROM public.admin_profiles ap
-          WHERE ap.user_id = (SELECT auth.uid())
-            AND ap.is_active = true
-        )
+
       );
-  END IF;
+
 
   -- -------------------------------------------------------------------------
   -- 4. Admin Profiles Policy (self-read only for active admins)
   -- -------------------------------------------------------------------------
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'admin_profiles'
-      AND policyname = 'Admins read own active profile'
-  ) THEN
     CREATE POLICY "Admins read own active profile"
       ON public.admin_profiles
       FOR SELECT
@@ -218,17 +138,11 @@ BEGIN
         user_id = (SELECT auth.uid())
         AND is_active = true
       );
-  END IF;
+
 
   -- -------------------------------------------------------------------------
   -- 5. Internal Operations Policies (active admins only; zero anon access)
   -- -------------------------------------------------------------------------
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'enquiries'
-      AND policyname = 'Active admins read enquiries'
-  ) THEN
     CREATE POLICY "Active admins read enquiries"
       ON public.enquiries
       FOR SELECT
@@ -241,14 +155,8 @@ BEGIN
             AND ap.is_active = true
         )
       );
-  END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'enquiries'
-      AND policyname = 'Active admins update enquiries'
-  ) THEN
+
     CREATE POLICY "Active admins update enquiries"
       ON public.enquiries
       FOR UPDATE
@@ -269,14 +177,8 @@ BEGIN
             AND ap.is_active = true
         )
       );
-  END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'enquiry_attachments'
-      AND policyname = 'Active admins read enquiry attachments'
-  ) THEN
+
     CREATE POLICY "Active admins read enquiry attachments"
       ON public.enquiry_attachments
       FOR SELECT
@@ -289,14 +191,8 @@ BEGIN
             AND ap.is_active = true
         )
       );
-  END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'ebay_sync_logs'
-      AND policyname = 'Active admins read ebay sync logs'
-  ) THEN
+
     CREATE POLICY "Active admins read ebay sync logs"
       ON public.ebay_sync_logs
       FOR SELECT
@@ -309,14 +205,8 @@ BEGIN
             AND ap.is_active = true
         )
       );
-  END IF;
 
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'public'
-      AND tablename = 'ebay_connection_status'
-      AND policyname = 'Active admins read ebay connection status'
-  ) THEN
+
     CREATE POLICY "Active admins read ebay connection status"
       ON public.ebay_connection_status
       FOR SELECT
@@ -329,7 +219,7 @@ BEGIN
             AND ap.is_active = true
         )
       );
-  END IF;
+
 END $$;
 
 -- ---------------------------------------------------------------------------
@@ -343,16 +233,10 @@ VALUES (
   5242880,
   ARRAY['image/jpeg', 'image/png', 'application/pdf']
 )
-ON CONFLICT (id) DO NOTHING;
+;
 
 DO $$
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname = 'storage'
-      AND tablename = 'objects'
-      AND policyname = 'Active admins read private enquiry attachment objects'
-  ) THEN
     CREATE POLICY "Active admins read private enquiry attachment objects"
       ON storage.objects
       FOR SELECT
@@ -366,5 +250,5 @@ BEGIN
             AND ap.is_active = true
         )
       );
-  END IF;
+
 END $$;

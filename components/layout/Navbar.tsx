@@ -25,8 +25,9 @@ export default function Navbar() {
   const router = useRouter();
   const [isScrolled, setIsScrolled] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState("#home");
+  const [visibleSection, setActiveSection] = useState("#home");
 
+  const activeSection=pathname==="/"?visibleSection:pathname;
   // Lock background scroll and blur background when mobile menu is open
   useEffect(() => {
     const mainEl = document.querySelector("main");
@@ -50,20 +51,6 @@ export default function Navbar() {
 
   useEffect(() => {
     if (pathname !== "/") {
-      if (pathname === "/about") {
-        setActiveSection("/about");
-      } else if (pathname === "/services") {
-        setActiveSection("/services");
-      } else if (pathname === "/why-us") {
-        setActiveSection("/why-us");
-      } else if (pathname === "/process") {
-        setActiveSection("/process");
-      } else if (pathname === "/gallery") {
-        setActiveSection("/gallery");
-      } else {
-        setActiveSection("");
-      }
-
       const handleScrollSub = () => {
         if (window.scrollY > 20) {
           setIsScrolled(true);

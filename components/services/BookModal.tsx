@@ -23,14 +23,19 @@ interface BookModalProps {
 }
 
 const MAX_FILES = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "application/pdf"]);
+const MAX_FILE_SIZE_BYTES = 4000000;
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "application/pdf",
+]);
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default function BookModal({ service, onClose }: BookModalProps) {
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
-    service ? service.id : SERVICES_DATA[0]?.id ?? ""
+    service ? service.id : (SERVICES_DATA[0]?.id ?? ""),
   );
   const [customerName, setCustomerName] = useState("");
   const [email, setEmail] = useState("");
@@ -39,7 +44,8 @@ export default function BookModal({ service, onClose }: BookModalProps) {
   const [vehicleModel, setVehicleModel] = useState("");
   const [vehicleYear, setVehicleYear] = useState("");
   const [vehicleReg, setVehicleReg] = useState("");
-  const [preferredContact, setPreferredContact] = useState<PreferredContactMethod>("phone");
+  const [preferredContact, setPreferredContact] =
+    useState<PreferredContactMethod>("phone");
   const [faultNotes, setFaultNotes] = useState("");
   const [websiteHoneypot, setWebsiteHoneypot] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -50,12 +56,19 @@ export default function BookModal({ service, onClose }: BookModalProps) {
   if (!service && !selectedServiceId) return null;
 
   const currentService =
-    SERVICES_DATA.find((s) => s.id === selectedServiceId) || service || SERVICES_DATA[0];
+    SERVICES_DATA.find((s) => s.id === selectedServiceId) ||
+    service ||
+    SERVICES_DATA[0];
 
   const handleFilesChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const selected = Array.from(event.target.files ?? []);
     setErrorMessage(null);
 
+    setAttachments([]);
+    if (selected.reduce((n, f) => n + f.size, 0) > MAX_FILE_SIZE_BYTES) {
+      setErrorMessage("Attachments must total 4 MB or less.");
+      return;
+    }
     if (selected.length > MAX_FILES) {
       setErrorMessage(`Please attach at most ${MAX_FILES} files.`);
       return;
@@ -67,7 +80,7 @@ export default function BookModal({ service, onClose }: BookModalProps) {
         return;
       }
       if (file.size > MAX_FILE_SIZE_BYTES) {
-        setErrorMessage(`"${file.name}" exceeds the 5 MB limit.`);
+        setErrorMessage(`"${file.name}" exceeds the 4 MB combined limit.`);
         return;
       }
     }
@@ -75,20 +88,26 @@ export default function BookModal({ service, onClose }: BookModalProps) {
     setAttachments(selected);
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsSubmitting(true);
     setErrorMessage(null);
 
     try {
       const formData = new FormData();
+      formData.append(
+        "oem_part_number",
+        String(new FormData(e.currentTarget).get("oem_part_number") || ""),
+      );
       formData.append("customer_name", customerName);
       formData.append("email", email);
       formData.append("phone", phone);
       formData.append("vehicle_make", vehicleMake);
       formData.append("vehicle_model", vehicleModel);
-      if (vehicleYear.trim()) formData.append("vehicle_year", vehicleYear.trim());
-      if (vehicleReg.trim()) formData.append("vehicle_registration", vehicleReg.trim());
+      if (vehicleYear.trim())
+        formData.append("vehicle_year", vehicleYear.trim());
+      if (vehicleReg.trim())
+        formData.append("vehicle_registration", vehicleReg.trim());
       if (currentService?.id && UUID_REGEX.test(currentService.id)) {
         formData.append("service_id", currentService.id);
       }
@@ -97,7 +116,10 @@ export default function BookModal({ service, onClose }: BookModalProps) {
       }
       formData.append("fault_description", faultNotes);
       formData.append("preferred_contact_method", preferredContact);
-      formData.append("source_page", typeof window !== "undefined" ? window.location.pathname : "/services");
+      formData.append(
+        "source_page",
+        typeof window !== "undefined" ? window.location.pathname : "/services",
+      );
       formData.append("website", websiteHoneypot);
 
       for (const file of attachments) {
@@ -113,31 +135,35 @@ export default function BookModal({ service, onClose }: BookModalProps) {
       if (!response.ok || !payload?.ok || !payload?.referenceNumber) {
         setErrorMessage(
           payload?.error?.message ||
-            "Could not submit your enquiry. Please check your details and try again."
+            "Could not submit your enquiry. Please check your details and try again.",
         );
         return;
       }
 
       setSubmittedRef(payload.referenceNumber);
     } catch {
-      setErrorMessage("Network error while sending your enquiry. Please try again.");
+      setErrorMessage(
+        "Network error while sending your enquiry. Please try again.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleWhatsAppDirect = () => {
-    const refPart = submittedRef ? `*Enquiry Reference:* ${submittedRef}\n` : "";
+    const refPart = submittedRef
+      ? `*Enquiry Reference:* ${submittedRef}\n`
+      : "";
     const text = encodeURIComponent(
       `Hello KG Auto Electronics, I would like to enquire about a repair:\n\n${refPart}*Service:* ${
         currentService?.title || "General Diagnostics"
-      }\n*Name:* ${customerName || "N/A"}\n*Email:* ${email || "N/A"}\n*Phone:* ${
-        phone || "N/A"
-      }\n*Vehicle:* ${[vehicleMake, vehicleModel, vehicleYear].filter(Boolean).join(" ") || "N/A"}\n*Reg:* ${
-        vehicleReg || "N/A"
-      }\n*Notes:* ${faultNotes || "No extra notes"}`
+      }\n*Vehicle:* ${[vehicleMake, vehicleModel, vehicleYear].filter(Boolean).join(" ")}\n*Fault:* ${faultNotes.slice(0, 100)}`,
     );
-    window.open(`${SITE_CONFIG.whatsappUrl}?text=${text}`, "_blank");
+    window.open(
+      `${SITE_CONFIG.whatsappUrl}?text=${text}`,
+      "_blank",
+      "noopener,noreferrer",
+    );
   };
 
   return (
@@ -181,13 +207,18 @@ export default function BookModal({ service, onClose }: BookModalProps) {
                 Repair Enquiry Received!
               </h3>
               <p className="text-sm font-body text-neutral-300 max-w-md mx-auto">
-                Thank you, <span className="text-white font-bold">{customerName}</span>. Your
-                enquiry for{" "}
+                Thank you,{" "}
+                <span className="text-white font-bold">{customerName}</span>.
+                Your enquiry for{" "}
                 <span className="text-primary-red font-semibold">
                   {currentService?.title || "Auto Electronics Repair"}
                 </span>{" "}
-                has been logged. Our technician will review it and contact you via{" "}
-                <span className="text-white font-semibold">{preferredContact}</span>.
+                has been logged. Our technician will review it and contact you
+                via{" "}
+                <span className="text-white font-semibold">
+                  {preferredContact}
+                </span>
+                .
               </p>
               <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
                 <Button variant="primary" onClick={handleWhatsAppDirect}>
@@ -212,8 +243,8 @@ export default function BookModal({ service, onClose }: BookModalProps) {
                 Enquire About Your Electronics Repair
               </h3>
               <p className="text-xs text-neutral-400 font-body mb-5">
-                Submit your vehicle and fault details. Our engineering team will review your request
-                and reply with next steps.
+                Submit your vehicle and fault details. Our engineering team will
+                review your request and reply with next steps.
               </p>
 
               <form onSubmit={handleSubmit} className="space-y-3.5 text-left">
@@ -300,7 +331,9 @@ export default function BookModal({ service, onClose }: BookModalProps) {
                     <select
                       value={preferredContact}
                       onChange={(e) =>
-                        setPreferredContact(e.target.value as PreferredContactMethod)
+                        setPreferredContact(
+                          e.target.value as PreferredContactMethod,
+                        )
                       }
                       className="w-full bg-[#090909] border border-white/15 rounded-xl px-3 py-2 text-xs font-body text-white focus:outline-none focus:border-primary-red"
                     >
@@ -373,6 +406,25 @@ export default function BookModal({ service, onClose }: BookModalProps) {
                   </div>
                 </div>
 
+                <label className="block text-sm text-neutral-300">
+                  OEM or part number (optional)
+                  <input
+                    maxLength={80}
+                    className="block w-full mt-2 bg-black border border-white/20 rounded-xl p-3"
+                    name="oem_part_number"
+                  />
+                </label>
+                <p className="text-xs text-neutral-400 self-center">
+                  We use your details to assess the fault and contact you.{" "}
+                  <a
+                    className="underline"
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Privacy notice
+                  </a>
+                </p>
                 {/* Fault Description */}
                 <div>
                   <label className="block text-xs font-heading font-bold uppercase tracking-wider text-neutral-300 mb-1">
@@ -396,7 +448,7 @@ export default function BookModal({ service, onClose }: BookModalProps) {
                     <span>
                       {attachments.length > 0
                         ? `${attachments.length} file(s) attached`
-                        : "Attach photo / diagnostic report (JPEG, PNG, PDF, max 5 MB)"}
+                        : "Attach photo / diagnostic report (JPEG, PNG, PDF, max 4 MB combined)"}
                     </span>
                     <input
                       type="file"

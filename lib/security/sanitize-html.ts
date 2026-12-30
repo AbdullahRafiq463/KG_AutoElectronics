@@ -21,7 +21,6 @@ const ALLOWED_TAGS = [
   "tr",
   "th",
   "td",
-  "a",
 ] as const;
 
 /**
@@ -29,30 +28,31 @@ const ALLOWED_TAGS = [
  * browser rendering. Strips scripts, iframes, style tags, inline styles,
  * event handlers, and non-HTTP(S) links.
  */
-export function sanitizeEbayHtml(rawHtml: string | null | undefined): string | null {
+export function sanitizeEbayHtml(
+  rawHtml: string | null | undefined,
+): string | null {
   if (!rawHtml || !rawHtml.trim()) {
     return null;
   }
 
   const cleaned = sanitizeHtml(rawHtml, {
     allowedTags: [...ALLOWED_TAGS],
-    allowedAttributes: {
-      a: ["href", "rel", "target"],
-    },
-    allowedSchemes: ["https", "http"],
-    allowedSchemesAppliedToAttributes: ["href"],
-    allowProtocolRelative: false,
-    disallowedTagsMode: "discard",
-    transformTags: {
-      a: (tagName, attribs) => ({
-        tagName,
-        attribs: {
-          ...(attribs.href ? { href: attribs.href } : {}),
-          target: "_blank",
-          rel: "noopener noreferrer nofollow",
-        },
-      }),
-    },
+    allowedAttributes: {},
+    allowedSchemes: [],
+    nonTextTags: [
+      "script",
+      "style",
+      "iframe",
+      "noscript",
+      "textarea",
+      "form",
+      "svg",
+      "object",
+      "template",
+      "embed",
+      "math",
+    ],
+    nestingLimit: 12,
   }).trim();
 
   return cleaned.length > 0 ? cleaned : null;

@@ -2,7 +2,11 @@ import { z } from "zod";
 
 const PHONE_REGEX = /^[+\d\s().-]{7,25}$/;
 
-export const PREFERRED_CONTACT_METHODS = ["phone", "whatsapp", "email"] as const;
+export const PREFERRED_CONTACT_METHODS = [
+  "phone",
+  "whatsapp",
+  "email",
+] as const;
 
 export const enquirySubmissionSchema = z.object({
   customer_name: z
@@ -22,7 +26,7 @@ export const enquirySubmissionSchema = z.object({
     .max(25, "Phone number is too long.")
     .refine(
       (val) => PHONE_REGEX.test(val) && val.replace(/\D/g, "").length >= 7,
-      "Please enter a valid UK or international phone number."
+      "Please enter a valid UK or international phone number.",
     ),
   vehicle_make: z
     .string()
@@ -50,6 +54,7 @@ export const enquirySubmissionSchema = z.object({
     .trim()
     .max(20, "Vehicle registration must be 20 characters or fewer.")
     .optional(),
+  oem_part_number: z.string().trim().max(80).optional(),
   service_id: z.string().uuid("Invalid service identifier.").optional(),
   service_label: z.string().trim().max(200).optional(),
   fault_description: z

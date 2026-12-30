@@ -1,18 +1,8 @@
 "use client";
 
-import { motion } from "framer-motion";
+
 import Image from "next/image";
-import {
-  Star,
-  ShieldCheck,
-  Clock,
-  ArrowUpRight,
-  ExternalLink,
-  CheckCircle2,
-  Car,
-  Wrench,
-  Info,
-} from "lucide-react";
+import { Star, ShieldCheck, Clock, ExternalLink, CheckCircle2, Car, Wrench, Info } from "lucide-react";
 import { Service } from "@/src/data/services";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

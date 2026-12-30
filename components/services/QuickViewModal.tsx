@@ -2,18 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import Image from "next/image";
-import {
-  X,
-  ShieldCheck,
-  Clock,
-  CheckCircle2,
-  ExternalLink,
-  Wrench,
-  Car,
-  Tag,
-  AlertTriangle,
-  FileCode2,
-} from "lucide-react";
+import { X, Clock, CheckCircle2, ExternalLink, Wrench, Car, FileCode2 } from "lucide-react";
 import { Service } from "@/src/data/services";
 import { Button } from "@/components/ui/button";
 

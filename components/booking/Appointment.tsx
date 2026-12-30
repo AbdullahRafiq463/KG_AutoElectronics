@@ -23,10 +23,18 @@ import {
 import { SITE_CONFIG } from "@/lib/config/site";
 
 const MAX_FILES = 3;
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "application/pdf"]);
+const MAX_FILE_SIZE_BYTES = 4000000;
+const ALLOWED_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "application/pdf",
+]);
 
-export default function Appointment() {
+export default function Appointment({
+  selected,
+}: {
+  selected?: { id: string; title: string };
+}) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
@@ -62,6 +70,11 @@ export default function Appointment() {
     const selected = Array.from(event.target.files ?? []);
     setFileError(null);
 
+    setAttachments([]);
+    if (selected.reduce((n, f) => n + f.size, 0) > MAX_FILE_SIZE_BYTES) {
+      setFileError("Attachments must total 4 MB or less.");
+      return;
+    }
     if (selected.length > MAX_FILES) {
       setFileError(`Please select up to ${MAX_FILES} files.`);
       return;
@@ -73,7 +86,7 @@ export default function Appointment() {
         return;
       }
       if (file.size > MAX_FILE_SIZE_BYTES) {
-        setFileError(`"${file.name}" exceeds the 5 MB limit.`);
+        setFileError(`"${file.name}" exceeds the 4 MB combined limit.`);
         return;
       }
     }
@@ -93,6 +106,7 @@ export default function Appointment() {
 
     try {
       const formData = new FormData();
+      formData.append("oem_part_number", data.oem_part_number || "");
       formData.append("customer_name", data.customer_name);
       formData.append("email", data.email);
       formData.append("phone", data.phone);
@@ -102,12 +116,22 @@ export default function Appointment() {
       if (data.vehicle_registration) {
         formData.append("vehicle_registration", data.vehicle_registration);
       }
-      if (data.service_label) formData.append("service_label", data.service_label);
+      if (selected) formData.append("service_id", selected.id);
+      if (data.service_label)
+        formData.append("service_label", data.service_label);
       formData.append("fault_description", data.fault_description);
-      formData.append("preferred_contact_method", data.preferred_contact_method);
-      if (data.preferred_date) formData.append("preferred_date", data.preferred_date);
-      if (data.preferred_time) formData.append("preferred_time", data.preferred_time);
-      formData.append("source_page", typeof window !== "undefined" ? window.location.pathname : "/");
+      formData.append(
+        "preferred_contact_method",
+        data.preferred_contact_method,
+      );
+      if (data.preferred_date)
+        formData.append("preferred_date", data.preferred_date);
+      if (data.preferred_time)
+        formData.append("preferred_time", data.preferred_time);
+      formData.append(
+        "source_page",
+        typeof window !== "undefined" ? window.location.pathname : "/",
+      );
       formData.append("website", data.website || "");
 
       for (const file of attachments) {
@@ -129,13 +153,23 @@ export default function Appointment() {
         return;
       }
 
-      setSubmittedVehicle(`${data.vehicle_make} ${data.vehicle_model}`.trim());
+      setSubmittedVehicle(
+        [
+          data.vehicle_make,
+          data.vehicle_model,
+          data.vehicle_year,
+          selected?.title || data.service_label,
+          data.fault_description.slice(0, 100),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      );
       setSubmittedRef(payload.referenceNumber);
       setAttachments([]);
       reset();
     } catch {
       setSubmitError(
-        "A network error prevented your enquiry from being saved. Please check your connection and try again."
+        "A network error prevented your enquiry from being saved. Please check your connection and try again.",
       );
     } finally {
       setIsSubmitting(false);
@@ -146,12 +180,15 @@ export default function Appointment() {
     ? `${SITE_CONFIG.whatsappUrl}?text=${encodeURIComponent(
         `Hi KG Auto Electronics, I just submitted repair enquiry ${submittedRef}${
           submittedVehicle ? ` for my ${submittedVehicle}` : ""
-        }.`
+        }.`,
       )}`
     : SITE_CONFIG.whatsappUrl;
 
   return (
-    <section id="booking" className="relative py-24 bg-[#141414] overflow-hidden">
+    <section
+      id="booking"
+      className="relative py-24 bg-[#141414] overflow-hidden"
+    >
       {/* Background spot glows using radial gradients to prevent GPU rendering/filter bugs on mobile */}
       <div className="absolute top-1/4 left-1/4 w-[400px] h-[400px] bg-[radial-gradient(circle,rgba(255,45,45,0.05)_0%,transparent_70%)] pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-[400px] h-[400px] bg-[radial-gradient(circle,rgba(217,4,41,0.05)_0%,transparent_70%)] pointer-events-none" />
@@ -366,30 +403,70 @@ export default function Appointment() {
                   )}
                 </div>
 
-                {/* Service Category / Topic */}
-                <div className="sm:col-span-2 flex flex-col gap-2">
-                  <label
-                    htmlFor="service-select"
-                    className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                <label className="block text-sm text-neutral-300">
+                  OEM or part number (optional)
+                  <input
+                    maxLength={80}
+                    className="block w-full mt-2 bg-black border border-white/20 rounded-xl p-3"
+                    {...register("oem_part_number")}
+                  />
+                </label>
+                <p className="text-xs text-neutral-400 self-center">
+                  We use your details to assess the fault and contact you.{" "}
+                  <a
+                    className="underline"
+                    href="/privacy-policy"
+                    target="_blank"
+                    rel="noopener"
                   >
-                    Repair Area (Optional)
-                  </label>
-                  <select
-                    id="service-select"
-                    {...register("service_label")}
-                    className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
-                  >
-                    <option value="">General Electronics Diagnostics / Not Sure</option>
-                    <option value="Clock Spring Repairs">Clock Spring / Squib Repairs</option>
-                    <option value="ABS Module Repairs">ABS Module Repairs</option>
-                    <option value="Instrument Cluster Repairs">Instrument Cluster Repairs</option>
-                    <option value="LED Tail Light Repairs">LED Tail Light Repairs</option>
-                    <option value="Headlight Module Repairs">Headlight Module Repairs</option>
-                    <option value="ECU / Engine Management">ECU / Engine Management</option>
-                    <option value="Airbag Module Resetting">Airbag Module Resetting</option>
-                    <option value="Diagnostics & Coding">Diagnostics & Coding</option>
-                  </select>
-                </div>
+                    Privacy notice
+                  </a>
+                </p>
+                {selected ? (
+                  <p className="sm:col-span-2">{selected.title}</p>
+                ) : (
+                  <div className="sm:col-span-2 flex flex-col gap-2">
+                    <label
+                      htmlFor="service-select"
+                      className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
+                    >
+                      Repair Area (Optional)
+                    </label>
+                    <select
+                      id="service-select"
+                      {...register("service_label")}
+                      className="w-full bg-[#141414] border border-white/5 text-sm text-white px-5 py-3.5 rounded-xl outline-none focus:border-primary-red/50 transition-colors font-body"
+                    >
+                      <option value="">
+                        General Electronics Diagnostics / Not Sure
+                      </option>
+                      <option value="Clock Spring Repairs">
+                        Clock Spring / Squib Repairs
+                      </option>
+                      <option value="ABS Module Repairs">
+                        ABS Module Repairs
+                      </option>
+                      <option value="Instrument Cluster Repairs">
+                        Instrument Cluster Repairs
+                      </option>
+                      <option value="LED Tail Light Repairs">
+                        LED Tail Light Repairs
+                      </option>
+                      <option value="Headlight Module Repairs">
+                        Headlight Module Repairs
+                      </option>
+                      <option value="ECU / Engine Management">
+                        ECU / Engine Management
+                      </option>
+                      <option value="Airbag Module Resetting">
+                        Airbag Module Resetting
+                      </option>
+                      <option value="Diagnostics & Coding">
+                        Diagnostics & Coding
+                      </option>
+                    </select>
+                  </div>
+                )}
 
                 {/* Preferred Date */}
                 <div className="flex flex-col gap-2">
@@ -423,7 +500,9 @@ export default function Appointment() {
                     <option value="">Any Time</option>
                     <option value="morning">Morning (09:00 - 12:00)</option>
                     <option value="afternoon">Afternoon (12:00 - 15:00)</option>
-                    <option value="evening">Late Afternoon (15:00 - 18:00)</option>
+                    <option value="evening">
+                      Late Afternoon (15:00 - 18:00)
+                    </option>
                   </select>
                 </div>
 
@@ -433,7 +512,8 @@ export default function Appointment() {
                     htmlFor="fault_description"
                     className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
                   >
-                    Fault Description, Diagnostic Codes & Part Numbers (Required)
+                    Fault Description, Diagnostic Codes & Part Numbers
+                    (Required)
                   </label>
                   <textarea
                     id="fault_description"
@@ -455,7 +535,8 @@ export default function Appointment() {
                     htmlFor="enquiry_attachments"
                     className="font-heading text-xs font-bold uppercase tracking-wider text-muted-text"
                   >
-                    Diagnostic Photos or Documents (Optional — JPEG, PNG, PDF up to 5 MB each)
+                    Diagnostic Photos or Documents (Optional — JPEG, PNG, PDF up
+                    to 4 MB combined)
                   </label>
                   <label
                     htmlFor="enquiry_attachments"
@@ -484,7 +565,9 @@ export default function Appointment() {
                           key={`${file.name}-${idx}`}
                           className="flex items-center gap-2 bg-[#141414] border border-white/10 rounded-lg px-3 py-1.5 text-xs text-neutral-300"
                         >
-                          <span className="truncate max-w-[200px]">{file.name}</span>
+                          <span className="truncate max-w-[200px]">
+                            {file.name}
+                          </span>
                           <button
                             type="button"
                             onClick={() => removeAttachment(idx)}
@@ -499,7 +582,9 @@ export default function Appointment() {
                   )}
 
                   {fileError && (
-                    <span className="text-[11px] text-primary-red font-semibold">{fileError}</span>
+                    <span className="text-[11px] text-primary-red font-semibold">
+                      {fileError}
+                    </span>
                   )}
                 </div>
 
@@ -565,13 +650,23 @@ export default function Appointment() {
 
                 <p className="font-body text-sm text-neutral-400 max-w-md leading-relaxed mb-8">
                   Your enquiry has been saved with reference{" "}
-                  <span className="text-white font-semibold">{submittedRef}</span>. Our automotive
-                  electronics team will review your vehicle details and contact you shortly.
+                  <span className="text-white font-semibold">
+                    {submittedRef}
+                  </span>
+                  . Our automotive electronics team will review your vehicle
+                  details and contact you shortly.
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center gap-3">
-                  <a href={whatsappFollowUpUrl} target="_blank" rel="noopener noreferrer">
-                    <Button variant="primary" className="px-6 py-3.5 rounded-xl">
+                  <a
+                    href={whatsappFollowUpUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Button
+                      variant="primary"
+                      className="px-6 py-3.5 rounded-xl"
+                    >
                       <MessageSquare className="w-4 h-4 mr-2" />
                       Message on WhatsApp ({submittedRef})
                     </Button>

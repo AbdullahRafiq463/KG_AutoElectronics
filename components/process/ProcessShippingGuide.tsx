@@ -1,7 +1,7 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { PackageCheck, ShieldAlert, Truck, MapPin, CheckCircle, FileText } from "lucide-react";
+
+import { Truck, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function ProcessShippingGuide() {

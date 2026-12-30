@@ -1,7 +1,7 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
-import { SearchX, RotateCcw, Sparkles, AlertCircle } from "lucide-react";
+import { SearchX, RotateCcw, Sparkles } from "lucide-react";
 import { Service } from "@/src/data/services";
 import ServiceCard from "./ServiceCard";
 import { Button } from "@/components/ui/button";

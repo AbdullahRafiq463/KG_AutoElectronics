@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Search as SearchIcon, X, Tag, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Search as SearchIcon, X, SlidersHorizontal, Sparkles } from "lucide-react";
 
 interface SearchProps {
   searchQuery: string;

@@ -2,10 +2,14 @@
 
 import { motion } from "framer-motion";
 import Image from "next/image";
-import { CheckCircle2, ShieldAlert, Cpu } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import VehicleFinder from "./VehicleFinder";
 
-export default function Hero() {
+export default function Hero({
+  options,
+}: {
+  options?: { brands: string[]; categories: string[] };
+}) {
   return (
     <section
       id="home"
@@ -42,7 +46,6 @@ export default function Hero() {
       {/* 3. Hero Content Container (Controlled Left Alignment) */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 w-full relative z-10">
         <div className="max-w-[620px] flex flex-col items-start text-left">
-
           {/* Main Headline */}
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
@@ -51,7 +54,6 @@ export default function Hero() {
             className="font-heading text-3xl sm:text-4xl md:text-5xl lg:text-[46px] xl:text-[52px] font-extrabold tracking-tight text-white leading-[1.12] mb-4"
           >
             Specialist Auto Electronics Repair.{" "}
-
           </motion.h1>
 
           {/* Mobile Description: Concise, attractive 2-liner */}
@@ -61,7 +63,8 @@ export default function Hero() {
             transition={{ duration: 0.6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="block sm:hidden font-body text-[13px] text-neutral-300 leading-snug mb-3"
           >
-            Precision component repairs for luxury vehicles. <span className="text-white font-semibold">Save up to 80%</span> over main dealer replacements.
+            Describe the fault and share your part number. We’ll check
+            compatibility and confirm pricing before you send anything.
           </motion.p>
 
           {/* Desktop Supporting Paragraph */}
@@ -71,9 +74,10 @@ export default function Hero() {
             transition={{ duration: 0.6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="hidden sm:block font-body text-sm sm:text-base text-neutral-300 leading-relaxed mb-4 max-w-xl"
           >
-            Professional diagnostics and component-level repairs for instrument clusters, ECUs,
-            ABS modules, clock springs, LED units and complex automotive electronics across leading
-            European and Japanese vehicles.
+            Professional diagnostics and component-level repairs for instrument
+            clusters, ECUs, ABS modules, clock springs, LED units and complex
+            automotive electronics across leading European and Japanese
+            vehicles.
           </motion.p>
 
           {/* Trust Subtext */}
@@ -94,7 +98,7 @@ export default function Hero() {
             transition={{ duration: 0.7, delay: 0.3, ease: [0.16, 1, 0.3, 1] }}
             className="w-full"
           >
-            <VehicleFinder />
+            <VehicleFinder options={options} />
           </motion.div>
         </div>
       </div>

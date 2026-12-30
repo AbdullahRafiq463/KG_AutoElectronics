@@ -35,6 +35,8 @@
 }
 
 :root {
+ --font-space-grotesk: "Space Grotesk Variable";
+ --font-inter: "Inter Variable";
   --background: #090909;
   --foreground: #ffffff;
   --secondary-bg: #141414;

@@ -2,10 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Search, ArrowRight, MessageSquare, Car, Wrench } from "lucide-react";
+import { ArrowRight, MessageSquare, Car, Wrench } from "lucide-react";
 import { ALL_VEHICLE_BRANDS, HERO_SERVICE_CATEGORIES } from "@/src/data/services";
 
-export default function VehicleFinder() {
+export default function VehicleFinder({
+  options,
+}: {
+  options?: { brands: string[]; categories: string[] };
+}) {
   const router = useRouter();
   const [selectedBrand, setSelectedBrand] = useState("");
   const [selectedService, setSelectedService] = useState("");
@@ -16,7 +20,7 @@ export default function VehicleFinder() {
     if (selectedService === "Other") {
       const vehicleText = selectedBrand ? `my ${selectedBrand}` : "my vehicle";
       const message = encodeURIComponent(
-        `Hi KG Auto Electronics, I need help diagnosing an auto electronics fault with ${vehicleText}.`
+        `Hi KG Auto Electronics, I need help diagnosing an auto electronics fault with ${vehicleText}.`,
       );
       window.open(`https://wa.me/447305330916?text=${message}`, "_blank");
       return;
@@ -28,7 +32,7 @@ export default function VehicleFinder() {
       let brandQuery = selectedBrand;
       if (selectedBrand === "Mercedes-Benz") brandQuery = "Mercedes";
       if (selectedBrand === "Volkswagen") brandQuery = "VW";
-      params.set("brand", brandQuery);
+      params.set("brand", options ? selectedBrand : brandQuery);
     }
     if (selectedService) {
       params.set("category", selectedService);
@@ -39,7 +43,7 @@ export default function VehicleFinder() {
   };
 
   const whatsappDefaultUrl = `https://wa.me/447305330916?text=${encodeURIComponent(
-    "Hi KG Auto Electronics, I need help diagnosing an electronics fault with my vehicle."
+    "Hi KG Auto Electronics, I need help diagnosing an electronics fault with my vehicle.",
   )}`;
 
   return (
@@ -53,7 +57,10 @@ export default function VehicleFinder() {
           </h3>
         </div>
 
-        <form onSubmit={handleSearch} className="flex flex-col md:flex-row gap-3">
+        <form
+          onSubmit={handleSearch}
+          className="flex flex-col md:flex-row gap-3"
+        >
           {/* Brand Dropdown */}
           <div className="relative flex-1">
             <label htmlFor="hero-brand-select" className="sr-only">
@@ -71,8 +78,12 @@ export default function VehicleFinder() {
               <option value="" className="bg-[#181818] text-neutral-400">
                 Select Car Brand...
               </option>
-              {ALL_VEHICLE_BRANDS.map((brand) => (
-                <option key={brand} value={brand} className="bg-[#181818] text-white">
+              {(options?.brands ?? ALL_VEHICLE_BRANDS).map((brand) => (
+                <option
+                  key={brand}
+                  value={brand}
+                  className="bg-[#181818] text-white"
+                >
                   {brand}
                 </option>
               ))}
@@ -99,8 +110,15 @@ export default function VehicleFinder() {
               <option value="" className="bg-[#181818] text-neutral-400">
                 Select Service / Fault...
               </option>
-              {HERO_SERVICE_CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value} className="bg-[#181818] text-white">
+              {(
+                options?.categories.map((value) => ({ value, label: value })) ??
+                HERO_SERVICE_CATEGORIES
+              ).map((cat) => (
+                <option
+                  key={cat.value}
+                  value={cat.value}
+                  className="bg-[#181818] text-white"
+                >
                   {cat.label}
                 </option>
               ))}

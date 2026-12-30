@@ -14,6 +14,7 @@ function escapeHtml(value: string | null | undefined): string {
 }
 
 export interface EnquiryEmailPayload {
+  oem?: string | null;
   referenceNumber: string;
   customerName: string;
   email: string;
@@ -31,20 +32,23 @@ export interface EnquiryEmailPayload {
   attachmentFilenames: string[];
 }
 
-export function buildBusinessEnquiryNotificationEmail(payload: EnquiryEmailPayload): {
+export function buildBusinessEnquiryNotificationEmail(
+  payload: EnquiryEmailPayload,
+): {
   subject: string;
   html: string;
   text: string;
 } {
-  const subject = `[${payload.referenceNumber}] New Repair Enquiry — ${payload.vehicleMake} ${payload.vehicleModel}`;
+  const subject = `[${payload.referenceNumber}] New Repair Enquiry`;
 
   const whatsappReplyText = encodeURIComponent(
-    `Hello ${payload.customerName}, regarding your KG Auto Electronics enquiry ${payload.referenceNumber} for your ${payload.vehicleMake} ${payload.vehicleModel}:`
+    `Hello ${payload.customerName}, regarding your KG Auto Electronics enquiry ${payload.referenceNumber} for your ${payload.vehicleMake} ${payload.vehicleModel}:`,
   );
-  const whatsappReplyUrl = `${SITE_CONFIG.whatsappUrl}?text=${whatsappReplyText}`;
+  const whatsappReplyUrl = `https://wa.me/${payload.phone.replace(/\D/g, "").replace(/^0/, "44")}?text=${whatsappReplyText}`;
 
   const rows: Array<[string, string]> = [
     ["Reference", payload.referenceNumber],
+    ["Part number", payload.oem || "Not supplied"],
     ["Customer", payload.customerName],
     ["Email", payload.email],
     ["Phone", payload.phone],
@@ -56,12 +60,16 @@ export function buildBusinessEnquiryNotificationEmail(payload: EnquiryEmailPaylo
         .join(" "),
     ],
     ["Registration", payload.vehicleRegistration || "Not provided"],
-    ["Selected Service", payload.serviceTitle || "General Diagnostics / Repair"],
+    [
+      "Selected Service",
+      payload.serviceTitle || "General Diagnostics / Repair",
+    ],
     ["eBay Item ID", payload.ebayItemId || "N/A"],
     [
       "Preferred Slot",
-      [payload.preferredDate, payload.preferredTime].filter(Boolean).join(" • ") ||
-        "Not specified",
+      [payload.preferredDate, payload.preferredTime]
+        .filter(Boolean)
+        .join(" • ") || "Not specified",
     ],
     [
       "Attachments",
@@ -82,7 +90,7 @@ export function buildBusinessEnquiryNotificationEmail(payload: EnquiryEmailPaylo
             ${escapeHtml(value)}
           </td>
         </tr>
-      `
+      `,
     )
     .join("");
 
@@ -138,14 +146,16 @@ export function buildBusinessEnquiryNotificationEmail(payload: EnquiryEmailPaylo
   return { subject, html, text };
 }
 
-export function buildCustomerAcknowledgementEmail(payload: EnquiryEmailPayload): {
+export function buildCustomerAcknowledgementEmail(
+  payload: EnquiryEmailPayload,
+): {
   subject: string;
   html: string;
   text: string;
 } {
   const subject = `Enquiry Received (${payload.referenceNumber}) — KG Auto Electronics`;
   const whatsappCustomerUrl = `${SITE_CONFIG.whatsappUrl}?text=${encodeURIComponent(
-    `Hi KG Auto Electronics, following up on my repair enquiry ${payload.referenceNumber} (${payload.vehicleMake} ${payload.vehicleModel}).`
+    `Hi KG Auto Electronics, following up on my repair enquiry ${payload.referenceNumber} (${payload.vehicleMake} ${payload.vehicleModel}).`,
   )}`;
 
   const html = `

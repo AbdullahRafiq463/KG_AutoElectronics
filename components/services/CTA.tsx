@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { MessageSquare, PhoneCall, Mail, Sparkles, Wrench, ShieldCheck } from "lucide-react";
+import { MessageSquare, PhoneCall, Mail, Wrench, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface CTAProps {

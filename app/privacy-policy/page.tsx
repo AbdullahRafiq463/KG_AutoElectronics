@@ -77,7 +77,7 @@ export default function PrivacyPolicyPage() {
                   <strong className="text-white">Communication Data:</strong> Records of correspondence via our online form, direct email, phone call, or WhatsApp message logs.
                 </li>
                 <li>
-                  <strong className="text-white">Usage Analytics:</strong> IP address, browser type, operating system, and page exploration data via cookies to improve site performance.
+                  <strong className="text-white">Enquiry security:</strong> We use temporary keyed identifiers derived from your IP address and email to limit spam. Please remove personal details from diagnostic photos and documents.
                 </li>
               </ul>
             </section>
@@ -99,10 +99,10 @@ export default function PrivacyPolicyPage() {
 
             <section className="space-y-3">
               <h2 className="font-heading text-lg md:text-xl font-bold uppercase text-white tracking-tight">
-                4. Data Sharing & Third Parties
+                4. Service providers
               </h2>
               <p>
-                We do not sell, rent, or trade your personal information. We only share details with trusted service partners under strict confidentiality guidelines, including:
+                Vercel hosts the site. Supabase stores enquiries and private attachments in Singapore. When enabled, Resend processes notification emails. Opening WhatsApp shares the prefilled message with WhatsApp. You can edit it before sending. Other providers may include the following.
               </p>
               <ul className="list-disc pl-5 space-y-1.5">
                 <li>

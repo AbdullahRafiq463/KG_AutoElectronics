@@ -1,10 +1,10 @@
 -- Phase 1: Initial KG Auto Electronics Marketplace, Enquiry, eBay Sync & Admin Schema
--- Non-destructive, idempotent migration for existing project rslsskcftspkmtncbual (Postgres 17)
+-- Non-destructive, one-time migration for existing project rslsskcftspkmtncbual (Postgres 17)
 
 -- ---------------------------------------------------------------------------
 -- 1. Shared updated_at trigger helper (SECURITY INVOKER, locked search_path)
 -- ---------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.set_updated_at()
+CREATE FUNCTION public.set_updated_at()
 RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = ''
@@ -18,17 +18,19 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 2. Service Categories (derived strictly from eBay PrimaryCategory metadata)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.service_categories (
+CREATE TABLE public.service_categories (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  ebay_category_id text NOT NULL UNIQUE,
+  environment text NOT NULL CHECK (environment IN ('sandbox','production')),
+  ebay_category_id text NOT NULL,
+  UNIQUE(environment,ebay_category_id), UNIQUE(environment,id),
   name text NOT NULL,
-  slug text NOT NULL UNIQUE,
+  slug text NOT NULL, UNIQUE(environment,slug),
   parent_ebay_category_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE OR REPLACE TRIGGER set_service_categories_updated_at
+CREATE TRIGGER set_service_categories_updated_at
   BEFORE UPDATE ON public.service_categories
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
@@ -36,10 +38,16 @@ CREATE OR REPLACE TRIGGER set_service_categories_updated_at
 -- ---------------------------------------------------------------------------
 -- 3. Services (synchronized eBay Seller Hub catalogue; no manual service CMS)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.services (
+CREATE TABLE public.services (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  ebay_item_id text NOT NULL UNIQUE,
-  slug text NOT NULL UNIQUE,
+  environment text NOT NULL CHECK (environment IN ('sandbox','production')),
+  ebay_item_id text NOT NULL CHECK (ebay_item_id ~ '^[1-9][0-9]{8,14}$'),
+  UNIQUE(environment,ebay_item_id),
+  UNIQUE(environment,id),
+  CHECK (NOT is_published OR (environment='production' AND listing_status='active' AND is_active)),
+  CHECK (listing_url = 'https://www.' || CASE WHEN environment='sandbox' THEN 'sandbox.' ELSE '' END || 'ebay.co.uk/itm/' || ebay_item_id
+      OR listing_url = 'https://www.' || CASE WHEN environment='sandbox' THEN 'sandbox.' ELSE '' END || 'ebay.com/itm/' || ebay_item_id),
+  slug text NOT NULL, UNIQUE(environment,slug),
   title text NOT NULL,
   short_description text,
   description_html text,
@@ -49,7 +57,8 @@ CREATE TABLE IF NOT EXISTS public.services (
   listing_url text NOT NULL,
   primary_image_url text,
   images jsonb NOT NULL DEFAULT '[]'::jsonb,
-  category_id uuid REFERENCES public.service_categories(id) ON DELETE SET NULL,
+  category_id uuid,
+  FOREIGN KEY (environment,category_id) REFERENCES public.service_categories(environment,id) ON DELETE SET NULL (category_id),
   ebay_category_id text,
   ebay_category_name text,
   listing_status text NOT NULL DEFAULT 'active'
@@ -78,23 +87,23 @@ CREATE TABLE IF NOT EXISTS public.services (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS services_category_id_idx
+CREATE INDEX services_category_id_idx
   ON public.services (category_id);
 
-CREATE INDEX IF NOT EXISTS services_active_published_idx
+CREATE INDEX services_active_published_idx
   ON public.services (is_active, is_published, featured_rank NULLS LAST, updated_at DESC);
 
-CREATE INDEX IF NOT EXISTS services_search_vector_idx
+CREATE INDEX services_search_vector_idx
   ON public.services USING gin (search_vector);
 
-CREATE OR REPLACE TRIGGER set_services_updated_at
+CREATE TRIGGER set_services_updated_at
   BEFORE UPDATE ON public.services
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
 
 -- Minimal safe storefront view (excludes source_payload, source_hash, raw HTML,
 -- item_specifics, search_vector, diagnostics, and internal sync/audit timestamps)
-CREATE OR REPLACE VIEW public.public_services
+CREATE VIEW public.public_services
 WITH (security_invoker = true)
 AS
 SELECT
@@ -112,15 +121,16 @@ SELECT
   category_id,
   ebay_category_id,
   ebay_category_name,
-  featured_rank
+  featured_rank, last_synced_at
 FROM public.services
-WHERE is_active = true
+WHERE environment = 'production' AND listing_status = 'active' AND last_synced_at BETWEEN now() - interval '6 hours' AND now()
+  AND is_active = true
   AND is_published = true;
 
 -- ---------------------------------------------------------------------------
 -- 4. Service Vehicle Compatibility (verified eBay fitment / ItemSpecifics only)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.service_vehicle_compatibility (
+CREATE TABLE public.service_vehicle_compatibility (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   service_id uuid NOT NULL REFERENCES public.services(id) ON DELETE CASCADE,
   make text NOT NULL,
@@ -132,16 +142,16 @@ CREATE TABLE IF NOT EXISTS public.service_vehicle_compatibility (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS service_vehicle_compatibility_service_id_idx
+CREATE INDEX service_vehicle_compatibility_service_id_idx
   ON public.service_vehicle_compatibility (service_id);
 
-CREATE INDEX IF NOT EXISTS service_vehicle_compatibility_make_model_idx
+CREATE INDEX service_vehicle_compatibility_make_model_idx
   ON public.service_vehicle_compatibility (lower(make), lower(coalesce(model, '')));
 
 -- ---------------------------------------------------------------------------
 -- 5. Service Part Numbers (verified OEM / MPN numbers from eBay source data)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.service_part_numbers (
+CREATE TABLE public.service_part_numbers (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   service_id uuid NOT NULL REFERENCES public.services(id) ON DELETE CASCADE,
   part_number text NOT NULL,
@@ -150,16 +160,16 @@ CREATE TABLE IF NOT EXISTS public.service_part_numbers (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS service_part_numbers_unique_idx
+CREATE UNIQUE INDEX service_part_numbers_unique_idx
   ON public.service_part_numbers (service_id, normalized_part_number);
 
-CREATE INDEX IF NOT EXISTS service_part_numbers_normalized_idx
+CREATE INDEX service_part_numbers_normalized_idx
   ON public.service_part_numbers (normalized_part_number);
 
 -- ---------------------------------------------------------------------------
 -- 6. Admin Profiles (authorized internal operations dashboard users)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.admin_profiles (
+CREATE TABLE public.admin_profiles (
   user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email text NOT NULL UNIQUE,
   display_name text,
@@ -169,7 +179,7 @@ CREATE TABLE IF NOT EXISTS public.admin_profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE OR REPLACE TRIGGER set_admin_profiles_updated_at
+CREATE TRIGGER set_admin_profiles_updated_at
   BEFORE UPDATE ON public.admin_profiles
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
@@ -177,10 +187,17 @@ CREATE OR REPLACE TRIGGER set_admin_profiles_updated_at
 -- ---------------------------------------------------------------------------
 -- 7. Enquiries (persisted repair enquiries; preserved even if eBay item ends)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.enquiries (
+CREATE TABLE public.enquiries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   reference_number text NOT NULL UNIQUE,
-  service_id uuid REFERENCES public.services(id) ON DELETE SET NULL,
+  service_id uuid,
+  service_environment text NOT NULL DEFAULT 'production' CHECK (service_environment = 'production'),
+  FOREIGN KEY (service_environment,service_id) REFERENCES public.services(environment,id) ON DELETE SET NULL (service_id),
+  oem_part_number text,
+  submission_key text UNIQUE,
+  notification_attempts integer NOT NULL DEFAULT 0,
+  retry_after timestamptz,
+  attachments_ready boolean NOT NULL DEFAULT true,
   service_title_snapshot text,
   ebay_item_id text,
   customer_name text NOT NULL,
@@ -206,16 +223,16 @@ CREATE TABLE IF NOT EXISTS public.enquiries (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS enquiries_service_id_idx
+CREATE INDEX enquiries_service_id_idx
   ON public.enquiries (service_id);
 
-CREATE INDEX IF NOT EXISTS enquiries_status_created_at_idx
+CREATE INDEX enquiries_status_created_at_idx
   ON public.enquiries (enquiry_status, created_at DESC);
 
-CREATE INDEX IF NOT EXISTS enquiries_created_at_idx
+CREATE INDEX enquiries_created_at_idx
   ON public.enquiries (created_at DESC);
 
-CREATE OR REPLACE TRIGGER set_enquiries_updated_at
+CREATE TRIGGER set_enquiries_updated_at
   BEFORE UPDATE ON public.enquiries
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
@@ -223,7 +240,7 @@ CREATE OR REPLACE TRIGGER set_enquiries_updated_at
 -- ---------------------------------------------------------------------------
 -- 8. Enquiry Attachments (private metadata referencing private Storage bucket)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.enquiry_attachments (
+CREATE TABLE public.enquiry_attachments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   enquiry_id uuid NOT NULL REFERENCES public.enquiries(id) ON DELETE CASCADE,
   storage_bucket text NOT NULL DEFAULT 'enquiry-attachments',
@@ -234,13 +251,13 @@ CREATE TABLE IF NOT EXISTS public.enquiry_attachments (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX IF NOT EXISTS enquiry_attachments_enquiry_id_idx
+CREATE INDEX enquiry_attachments_enquiry_id_idx
   ON public.enquiry_attachments (enquiry_id);
 
 -- ---------------------------------------------------------------------------
 -- 9. eBay Sync Logs (operational audit history)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.ebay_sync_logs (
+CREATE TABLE public.ebay_sync_logs (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   sync_type text NOT NULL CHECK (sync_type IN ('initial', 'manual', 'scheduled')),
   environment text NOT NULL CHECK (environment IN ('sandbox', 'production')),
@@ -257,16 +274,16 @@ CREATE TABLE IF NOT EXISTS public.ebay_sync_logs (
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 
-CREATE INDEX IF NOT EXISTS ebay_sync_logs_env_started_idx
+CREATE INDEX ebay_sync_logs_env_started_idx
   ON public.ebay_sync_logs (environment, started_at DESC);
 
-CREATE INDEX IF NOT EXISTS ebay_sync_logs_triggered_by_idx
+CREATE INDEX ebay_sync_logs_triggered_by_idx
   ON public.ebay_sync_logs (triggered_by);
 
 -- ---------------------------------------------------------------------------
 -- 10. eBay OAuth Credentials (strictly server-side / service_role only; AES-256-GCM encrypted)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.ebay_oauth_credentials (
+CREATE TABLE public.ebay_oauth_credentials (
   environment text PRIMARY KEY CHECK (environment IN ('sandbox', 'production')),
   access_token_encrypted text NOT NULL,
   access_token_expires_at timestamptz NOT NULL,
@@ -277,7 +294,7 @@ CREATE TABLE IF NOT EXISTS public.ebay_oauth_credentials (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE OR REPLACE TRIGGER set_ebay_oauth_credentials_updated_at
+CREATE TRIGGER set_ebay_oauth_credentials_updated_at
   BEFORE UPDATE ON public.ebay_oauth_credentials
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
@@ -285,8 +302,9 @@ CREATE OR REPLACE TRIGGER set_ebay_oauth_credentials_updated_at
 -- ---------------------------------------------------------------------------
 -- 11. eBay Connection Status (safe summary for internal operations dashboard)
 -- ---------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS public.ebay_connection_status (
+CREATE TABLE public.ebay_connection_status (
   environment text PRIMARY KEY CHECK (environment IN ('sandbox', 'production')),
+  state_digest text, state_deadline timestamptz,
   is_connected boolean NOT NULL DEFAULT false,
   ebay_seller_username text,
   token_expires_at timestamptz,
@@ -298,7 +316,7 @@ CREATE TABLE IF NOT EXISTS public.ebay_connection_status (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE OR REPLACE TRIGGER set_ebay_connection_status_updated_at
+CREATE TRIGGER set_ebay_connection_status_updated_at
   BEFORE UPDATE ON public.ebay_connection_status
   FOR EACH ROW
   EXECUTE FUNCTION public.set_updated_at();
@@ -306,3 +324,62 @@ CREATE OR REPLACE TRIGGER set_ebay_connection_status_updated_at
 INSERT INTO public.ebay_connection_status (environment, is_connected)
 VALUES ('sandbox', false), ('production', false)
 ON CONFLICT (environment) DO NOTHING;
+
+CREATE UNIQUE INDEX ebay_single_run ON public.ebay_sync_logs(environment) WHERE status='running';
+CREATE INDEX enquiries_retry_idx ON public.enquiries(retry_after) WHERE email_notification_status <> 'sent';
+CREATE FUNCTION public.guard_stage() RETURNS trigger LANGUAGE plpgsql SET search_path='' AS $$
+BEGIN
+  IF OLD.environment <> NEW.environment THEN RAISE EXCEPTION 'Stage is immutable'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER guard_listing BEFORE UPDATE ON public.services FOR EACH ROW EXECUTE FUNCTION public.guard_stage();
+CREATE TRIGGER guard_category BEFORE UPDATE ON public.service_categories FOR EACH ROW EXECUTE FUNCTION public.guard_stage();
+REVOKE EXECUTE ON FUNCTION public.set_updated_at(),public.guard_stage() FROM PUBLIC,anon,authenticated;
+ALTER TABLE public.service_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.service_vehicle_compatibility ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.service_part_numbers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.enquiries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.enquiry_attachments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ebay_sync_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ebay_oauth_credentials ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ebay_connection_status ENABLE ROW LEVEL SECURITY;
+
+-- ---------------------------------------------------------------------------
+-- 2. Revoke overly broad defaults & apply least-privilege table/column grants
+-- ---------------------------------------------------------------------------
+REVOKE ALL ON TABLE
+  public.service_categories,
+  public.services,
+  public.service_vehicle_compatibility,
+  public.service_part_numbers,
+  public.admin_profiles,
+  public.enquiries,
+  public.enquiry_attachments,
+  public.ebay_sync_logs,
+  public.ebay_oauth_credentials,
+  public.ebay_connection_status,
+  public.public_services
+FROM PUBLIC, anon, authenticated;
+
+-- Explicit server-side service_role privileges (do not rely on implicit defaults)
+
+-- Shared counters use keyed digests only. Expired rows are pruned during use.
+CREATE TABLE public.enquiry_limits (
+  fingerprint text PRIMARY KEY, expires_at timestamptz NOT NULL, hits int NOT NULL
+);
+ALTER TABLE public.enquiry_limits ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.enquiry_limits FROM PUBLIC,anon,authenticated;
+GRANT SELECT,INSERT,UPDATE,DELETE ON public.enquiry_limits TO service_role;
+CREATE FUNCTION public.consume_enquiry_limit(key_hash text, quota integer, seconds integer)
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path='' AS $$
+DECLARE used integer;
+BEGIN
+ DELETE FROM public.enquiry_limits WHERE expires_at <= now();
+ INSERT INTO public.enquiry_limits AS l VALUES (key_hash, now()+make_interval(secs=>seconds),1)
+ ON CONFLICT(fingerprint) DO UPDATE SET hits=l.hits+1 RETURNING hits INTO used;
+ RETURN used <= quota;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.consume_enquiry_limit(text,integer,integer) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.consume_enquiry_limit(text,integer,integer) TO service_role;

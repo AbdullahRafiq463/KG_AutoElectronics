@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { UserCheck, ShieldCheck, Zap, HeartHandshake, HelpCircle, Laptop, Settings2, Coins } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Card, CardTitle, CardDescription } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 
 const features = [

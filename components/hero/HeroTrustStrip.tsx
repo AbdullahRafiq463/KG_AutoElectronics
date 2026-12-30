@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import CountUp from "react-countup";
-import { Gauge, Users, ShieldCheck, Star, Clock, CheckCircle2 } from "lucide-react";
+import { Gauge, Users, ShieldCheck, Star, Clock } from "lucide-react";
 
 const stats = [
   {

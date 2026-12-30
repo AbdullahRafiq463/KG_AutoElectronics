@@ -3,7 +3,7 @@
 import { Mail, Phone, MapPin, ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { GoogleIcon, EbayIcon, FacebookIcon, TikTokIcon, YouTubeIcon, InstagramIcon } from "@/components/common/BrandIcons";
+import { EbayIcon, FacebookIcon, TikTokIcon, YouTubeIcon, InstagramIcon } from "@/components/common/BrandIcons";
 
 export default function Footer() {
   return (

@@ -1,8 +1,15 @@
+import { direct } from "@/lib/services/catalogue";
+import { fingerprint } from "@/lib/security/rate-limit";
 import "server-only";
 
 import crypto from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { DatabaseError, ExternalServiceError } from "@/lib/errors/app-error";
+import {
+  DatabaseError,
+  ExternalServiceError,
+  ValidationError,
+  RateLimitError,
+} from "@/lib/errors/app-error";
 import {
   buildPrivateAttachmentPath,
   type ValidatedAttachment,
@@ -21,13 +28,13 @@ export interface CreateEnquiryResult {
 
 function generateEnquiryReference(): string {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const randomPart = crypto.randomBytes(3).toString("hex").toUpperCase();
+  const randomPart = crypto.randomBytes(6).toString("hex").toUpperCase();
   return `KGA-${datePart}-${randomPart}`;
 }
 
 export async function createEnquiry(
   input: EnquirySubmissionInput,
-  attachments: ValidatedAttachment[]
+  attachments: ValidatedAttachment[],
 ): Promise<CreateEnquiryResult> {
   const supabase = createSupabaseAdminClient();
 
@@ -38,17 +45,20 @@ export async function createEnquiry(
 
   if (input.service_id) {
     const { data: serviceRow, error: serviceError } = await supabase
-      .from("services")
+      .from("public_services")
       .select("id, title, ebay_item_id")
       .eq("id", input.service_id)
-      .eq("is_active", true)
-      .eq("is_published", true)
+
       .maybeSingle<{ id: string; title: string; ebay_item_id: string }>();
 
     if (serviceError) {
       throw new DatabaseError("Failed to look up selected repair service.");
     }
 
+    if (!serviceRow || !direct())
+      throw new ValidationError(
+        "This listing is unavailable for direct enquiries.",
+      );
     if (serviceRow) {
       resolvedServiceId = serviceRow.id;
       resolvedServiceTitle = serviceRow.title;
@@ -62,6 +72,18 @@ export async function createEnquiry(
     .from("enquiries")
     .insert({
       reference_number: referenceNumber,
+      submission_key: fingerprint(
+        JSON.stringify([
+          input.email.toLowerCase(),
+          input.fault_description.toLowerCase(),
+          input.service_id,
+          input.vehicle_model,
+          Math.floor(Date.now() / 120000),
+        ]),
+      ),
+      oem_part_number: input.oem_part_number || null,
+      attachments_ready: attachments.length === 0,
+      retry_after: new Date(Date.now() + 300000).toISOString(),
       service_id: resolvedServiceId,
       service_title_snapshot: resolvedServiceTitle,
       ebay_item_id: resolvedEbayItemId,
@@ -83,15 +105,24 @@ export async function createEnquiry(
     .select("id, reference_number")
     .single<{ id: string; reference_number: string }>();
 
+  if (insertError?.code === "23505")
+    throw new RateLimitError(
+      "A matching enquiry already exists. Please check your reference.",
+    );
   if (insertError || !insertedEnquiry) {
-    throw new DatabaseError("Unable to save your repair enquiry. Please try again.");
+    throw new DatabaseError(
+      "Unable to save your repair enquiry. Please try again.",
+    );
   }
 
   const uploadedPaths: string[] = [];
 
   try {
     for (const attachment of attachments) {
-      const storagePath = buildPrivateAttachmentPath(insertedEnquiry.id, attachment.mimeType);
+      const storagePath = buildPrivateAttachmentPath(
+        insertedEnquiry.id,
+        attachment.mimeType,
+      );
 
       const { error: uploadError } = await supabase.storage
         .from(ENQUIRY_ATTACHMENTS_BUCKET)
@@ -101,36 +132,68 @@ export async function createEnquiry(
         });
 
       if (uploadError) {
-        throw new ExternalServiceError("Failed to store enquiry attachment securely.");
+        throw new ExternalServiceError(
+          "Failed to store enquiry attachment securely.",
+        );
       }
 
       uploadedPaths.push(storagePath);
 
-      const { error: metaError } = await supabase.from("enquiry_attachments").insert({
-        enquiry_id: insertedEnquiry.id,
-        storage_bucket: ENQUIRY_ATTACHMENTS_BUCKET,
-        storage_path: storagePath,
-        original_filename: attachment.originalFilename,
-        mime_type: attachment.mimeType,
-        file_size_bytes: attachment.sizeBytes,
-      });
+      const { error: metaError } = await supabase
+        .from("enquiry_attachments")
+        .insert({
+          enquiry_id: insertedEnquiry.id,
+          storage_bucket: ENQUIRY_ATTACHMENTS_BUCKET,
+          storage_path: storagePath,
+          original_filename: attachment.originalFilename,
+          mime_type: attachment.mimeType,
+          file_size_bytes: attachment.sizeBytes,
+        });
 
       if (metaError) {
-        throw new DatabaseError("Failed to record enquiry attachment metadata.");
+        throw new DatabaseError(
+          "Failed to record enquiry attachment metadata.",
+        );
       }
     }
-  } catch (err) {
-    // Clean up partially uploaded attachments and the unsent enquiry row before failing
-    if (uploadedPaths.length > 0) {
-      await supabase.storage.from(ENQUIRY_ATTACHMENTS_BUCKET).remove(uploadedPaths);
+    if (attachments.length) {
+      const ready = await supabase
+        .from("enquiries")
+        .update({ attachments_ready: true })
+        .eq("id", insertedEnquiry.id);
+      if (ready.error)
+        throw new DatabaseError("Could not confirm attachments.");
     }
-    await supabase.from("enquiries").delete().eq("id", insertedEnquiry.id);
+  } catch (err) {
+    const storage = supabase.storage.from(ENQUIRY_ATTACHMENTS_BUCKET);
+    if (!uploadedPaths.length || !(await storage.remove(uploadedPaths)).error) {
+      await supabase
+        .from("enquiries")
+        .delete()
+        .eq("id", insertedEnquiry.id)
+        .eq("attachments_ready", false);
+    }
     throw err;
   }
+  const emailStatus = await notify(insertedEnquiry.id).catch(
+    () => "pending" as const,
+  );
+  return { enquiryId: insertedEnquiry.id, referenceNumber, emailStatus };
+}
 
-  // Send email notifications; failure does NOT delete the persisted enquiry.
+export async function notify(id: string): Promise<EmailNotificationStatus> {
+  const supabase = createSupabaseAdminClient();
+  const { data: input, error } = await supabase
+    .from("enquiries")
+    .select("*,enquiry_attachments(original_filename)")
+    .eq("id", id)
+    .eq("attachments_ready", true)
+    .single();
+  if (error || !input) throw new DatabaseError("Enquiry unavailable.");
+  if (input.email_notification_status === "sent") return "sent";
   const emailResult = await sendEnquiryNotificationEmails({
-    referenceNumber: insertedEnquiry.reference_number,
+    referenceNumber: input.reference_number,
+    oem: input.oem_part_number,
     customerName: input.customer_name,
     email: input.email,
     phone: input.phone,
@@ -138,26 +201,31 @@ export async function createEnquiry(
     vehicleModel: input.vehicle_model,
     vehicleYear: input.vehicle_year || null,
     vehicleRegistration: input.vehicle_registration || null,
-    serviceTitle: resolvedServiceTitle,
-    ebayItemId: resolvedEbayItemId,
+    serviceTitle: input.service_title_snapshot,
+    ebayItemId: input.ebay_item_id,
     faultDescription: input.fault_description,
     preferredContactMethod: input.preferred_contact_method,
     preferredDate: input.preferred_date || null,
     preferredTime: input.preferred_time || null,
-    attachmentFilenames: attachments.map((a) => a.sanitizedFilename),
+    attachmentFilenames: input.enquiry_attachments.map(
+      (a: { original_filename: string }) => a.original_filename,
+    ),
   });
 
-  await supabase
+  const attempts = input.notification_attempts + 1;
+  const saved = await supabase
     .from("enquiries")
     .update({
       email_notification_status: emailResult.status,
       email_error: emailResult.error,
+      notification_attempts: attempts,
+      retry_after:
+        emailResult.status === "sent" || attempts >= 5
+          ? null
+          : new Date(Date.now() + 60000 * 2 ** attempts).toISOString(),
     })
-    .eq("id", insertedEnquiry.id);
-
-  return {
-    enquiryId: insertedEnquiry.id,
-    referenceNumber: insertedEnquiry.reference_number,
-    emailStatus: emailResult.status,
-  };
+    .eq("id", id)
+    .eq("notification_attempts", input.notification_attempts);
+  if (saved.error) throw new DatabaseError("Notification status unavailable.");
+  return emailResult.status;
 }

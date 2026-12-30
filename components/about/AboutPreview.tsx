@@ -4,7 +4,7 @@ import { motion, useMotionValue, useSpring } from "framer-motion";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 export default function AboutPreview() {
   const router = useRouter();
@@ -82,7 +82,7 @@ export default function AboutPreview() {
 
             {/* Small Paragraph */}
             <p className="font-body text-sm md:text-base text-muted-text leading-relaxed max-w-xl mb-10">
-              For years we've specialized in diagnosing and repairing complex automotive electronics for premium European vehicles. Every repair is performed with precision, advanced diagnostics, and a commitment to long-lasting reliability.
+              For years we’ve specialized in diagnosing and repairing complex automotive electronics for premium European vehicles. Every repair is performed with precision, advanced diagnostics, and a commitment to long-lasting reliability.
             </p>
 
             {/* Magnetic Button with arrow slide, hover lift, glow, ripple effects */}

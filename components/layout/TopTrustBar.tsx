@@ -1,6 +1,6 @@
 "use client";
 
-import { Star, ShieldCheck, Phone, MapPin, ExternalLink } from "lucide-react";
+import { Star, ShieldCheck, MapPin, ExternalLink } from "lucide-react";
 
 export default function TopTrustBar() {
   return (
