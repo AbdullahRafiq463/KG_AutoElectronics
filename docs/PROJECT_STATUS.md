@@ -1,0 +1,32 @@
+# KG Auto Electronics · 30 December 2026
+
+**Review build. Public launch is pending.** The source baseline is GitHub main at 282a9496413f25acfa41448f3f8aa00cd4ba4882. Local verification used the imported Next.js routes and their source dependencies. Static media and unrelated repository files remain in the GitHub base tree.
+
+## Database
+
+Applied through Supabase to rslsskcftspkmtncbual, PostgreSQL 17.12, after a rollback rehearsal on an empty public schema. The rehearsal caught a generated-column foreign key issue. The revision uses a checked production-only environment for enquiry references. The two files were renamed to match the recorded remote versions. Do not replay them on this project.
+
+| Remote version | Outcome |
+| --- | --- |
+| 20261230080234 | Tables, indexes, invoker view, RLS, shared rate limits and default privilege revocations |
+| 20261230080242 | Role grants, catalogue and admin policies, private enquiry bucket and object access |
+
+Verified 11 RLS tables, 11 policies across public and storage, 36 public indexes, security-invoker view and private bucket. The 5 MiB bucket permits JPEG, PNG and PDF. The form imposes a stricter combined 4 MB cap. The security advisor reported two informational findings for the service-only token and rate tables with no client policy. Generated schema is in lib/types/supabase.generated.ts.
+
+The rollback tests used equal Sandbox and production IDs, denied Sandbox publication, checked public queries and rejected access to customer records, source payload and tokens. The service role inserted a synthetic enquiry. A non-admin could neither read nor update it. The shared limiter denied its second attempt. No test enquiry remained. Run tests/access.sql only inside BEGIN and ROLLBACK on an empty isolated catalogue. tests/enquiry-rls.sql includes its own rollback.
+
+## Implementation and verification
+
+- The enquiry API now validates request size, files, vehicle details and OEM number, checks service identity against the production view, rate limits by keyed fingerprints and persists before reporting success. It records business notification status and supports retries. Customer acknowledgements are optional and best effort. Provider acceptance does not guarantee inbox delivery.
+- The admin dashboard includes server-verified sessions, an active profile check, search, status, notes, attachment downloads and owner-only seller consent. Seller invitations expire in ten minutes. The seller never receives admin access.
+- The Trading API worker uses read calls only. It checks seller, stage and listing identity, parses XML without DTDs, sanitises markup and retains no raw response. Each call processes up to eight items. A unique running log prevents overlapping runs per stage. A complete second manifest must agree before any retirement. Empty, incomplete, duplicate and changed manifests fail closed. A large removal requires investigation.
+- The production catalogue, sitemap, direct enquiries, seller authorisation and analytics each have separate switches. Existing presentation data remains until real reconciliation. Review the static content, including ratings, prices, timelines, warranty text, legal names and address discrepancies, before launch.
+- Local checks include npm test (19 cases), TypeScript, ESLint, production compilation, and browser tests at 390 and 1440 CSS pixels. The browser harness runs with synthetic Supabase responses, no outbound email and media blocked. It checks form success, OEM persistence, skipped mail, invalid payload, private endpoints, sitemap and horizontal overflow. It does not measure real image performance or verify provider delivery.
+
+## Remaining release gates
+
+1. Configure server secrets and bootstrap a verified owner as described in OPERATIONS.md. Check public signup settings, MFA, administrator recovery, backups and scoped access with the project owner.
+2. Verify Sandbox consent, decline, replay denial, refresh, revocation, pagination, duplicate imports, failure recovery, image formats, variations and actual compatibility. Validate call budgets, duration and hosting plan. Extend incremental detail refresh, retention cleanup, recovery for interrupted uploads and sync alerts before production. Current sync fetches every detail once per full cycle. A persistently invalid listing stops its batch. Keep imports off until these paths are verified.
+3. Obtain written clarification for eBay content display, enquiry links, retention of historical data, indexing and account deletion obligations. Retiring a listing currently hides it without purging all stored data. This is a production blocker. Keep the independent workshop enquiry path separate from eBay content.
+4. Resolve business information and legal claims. Check UK customer data transfers, processor terms, retention periods, analytics consent, and privacy wording. Supabase reports ap-southeast-1. The existing domain identifies Birmingham and the repository contains Oldham references. Never send a parcel without direct confirmation.
+5. Check a controlled mail delivery and a signed-in admin session, private downloads, real uploads and cleanup. Complete mobile visual checks with assets, Lighthouse, redirects, Search Console and GA4 verification. Confirm existing DNS and MX records, backup, rollback and explicit cutover approval before touching the permanent domain. Test one approved live enquiry after cutover.

@@ -55,7 +55,7 @@ export default function PrivacyPolicyPage() {
                 1. Introduction
               </h2>
               <p>
-                KG Auto Electronics Ltd (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;our&rdquo;) operates from 18 Halliwell Avenue, Oldham, OL8 3DL, UK. We are committed to protecting and respecting your privacy. This Privacy Policy explains how we collect, process, and safeguard the personal and vehicle information you provide when using our website or booking repairs.
+                KG Auto Electronics Ltd (&ldquo;we&rdquo;, &ldquo;us&rdquo;, or &ldquo;our&rdquo;) provides repair services in the UK. We are committed to protecting and respecting your privacy. This Privacy Policy explains how we collect, process, and safeguard the personal and vehicle information you provide when using our website or booking repairs.
               </p>
             </section>
 
@@ -77,7 +77,7 @@ export default function PrivacyPolicyPage() {
                   <strong className="text-white">Communication Data:</strong> Records of correspondence via our online form, direct email, phone call, or WhatsApp message logs.
                 </li>
                 <li>
-                  <strong className="text-white">Enquiry security:</strong> We use temporary keyed identifiers derived from your IP address and email to limit spam. Please remove personal details from diagnostic photos and documents.
+                  <strong className="text-white">Enquiry security:</strong> We use temporary keyed identifiers derived from your IP address and email to limit spam. Please remove personal details from diagnostic photos and documents. If you allow optional analytics, we send event names and a random session identifier to Google Analytics. You can change your choice in Analytics settings when this feature is enabled.
                 </li>
               </ul>
             </section>
@@ -144,7 +144,7 @@ export default function PrivacyPolicyPage() {
               </p>
               <div className="bg-[#141414]/80 border border-white/5 p-4 rounded-xl space-y-1 font-mono text-xs text-neutral-400 mt-2">
                 <p className="text-white font-bold">KG Auto Electronics Ltd</p>
-                <p>18 Halliwell Avenue, Oldham, OL8 3DL, UK</p>
+                
                 <p>Email: kgautoelectronics@gmail.com</p>
                 <p>Phone: +44 730 5330916</p>
               </div>

@@ -1,4 +1,5 @@
 "use client";
+import {conversion} from "@/components/common/Metrics";
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -141,6 +142,7 @@ export default function BookModal({ service, onClose }: BookModalProps) {
       }
 
       setSubmittedRef(payload.referenceNumber);
+      conversion("generate_lead");
     } catch {
       setErrorMessage(
         "Network error while sending your enquiry. Please try again.",
@@ -159,6 +161,7 @@ export default function BookModal({ service, onClose }: BookModalProps) {
         currentService?.title || "General Diagnostics"
       }\n*Vehicle:* ${[vehicleMake, vehicleModel, vehicleYear].filter(Boolean).join(" ")}\n*Fault:* ${faultNotes.slice(0, 100)}`,
     );
+    conversion("whatsapp_click");
     window.open(
       `${SITE_CONFIG.whatsappUrl}?text=${text}`,
       "_blank",

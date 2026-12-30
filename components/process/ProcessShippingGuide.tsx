@@ -62,16 +62,13 @@ export default function ProcessShippingGuide() {
               <div>
                 <div className="flex items-center gap-2 text-primary-red font-heading text-xs font-bold uppercase tracking-wider mb-3">
                   <MapPin className="w-4 h-4" />
-                  <span>Lab Shipping Address</span>
+                  <span>Before posting your part</span>
                 </div>
                 <h4 className="font-heading text-lg font-bold text-white uppercase tracking-tight mb-2">
                   KG Auto Electronics Ltd
                 </h4>
                 <p className="font-body text-xs text-neutral-400 leading-relaxed">
-                  18 Halliwell Avenue<br />
-                  Oldham, Greater Manchester<br />
-                  OL8 3DL<br />
-                  United Kingdom
+                  Contact us with your enquiry reference before posting a part. We will confirm the delivery address and packing instructions in writing.
                 </p>
                 <div className="mt-4 pt-3 border-t border-white/5 text-[11px] text-neutral-500 font-body">
                   Tel: +44 730 5330916
@@ -79,9 +76,9 @@ export default function ProcessShippingGuide() {
               </div>
 
               <div className="mt-6">
-                <a href="https://wa.me/447305330916?text=Hi%2C%20I%20am%20shipping%20a%20module%20for%20repair" target="_blank" rel="noreferrer">
+                <a href="https://wa.me/447305330916?text=Hi%2C%20please%20confirm%20the%20postal%20address" target="_blank" rel="noreferrer">
                   <Button variant="outline" className="w-full text-xs font-heading uppercase font-bold border-white/20 text-white hover:bg-primary-red hover:border-primary-red transition-all">
-                    Notify Lab via WhatsApp
+                    Confirm postal address
                   </Button>
                 </a>
               </div>

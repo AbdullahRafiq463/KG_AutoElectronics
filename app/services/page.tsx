@@ -6,6 +6,7 @@ import { display } from "@/lib/services/catalogue";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 
+export const dynamic="force-dynamic";
 export const metadata: Metadata = {
   title: "Professional Auto Electronics Repairs | KG Auto Electronics",
   description:

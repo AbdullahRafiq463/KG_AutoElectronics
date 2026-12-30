@@ -1,4 +1,5 @@
 "use client";
+import {conversion} from "@/components/common/Metrics";
 
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -165,6 +166,7 @@ export default function Appointment({
           .join(" · "),
       );
       setSubmittedRef(payload.referenceNumber);
+      conversion("generate_lead");
       setAttachments([]);
       reset();
     } catch {

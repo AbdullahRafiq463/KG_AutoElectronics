@@ -58,13 +58,13 @@ export default function Footer() {
               <span>kgautoelectronics@gmail.com</span>
             </a>
             <a
-              href="https://maps.google.com/?q=18+Halliwell+Avenue+Oldham+OL8+3DL"
+              href="https://wa.me/447305330916?text=Please%20confirm%20the%20workshop%20address"
               target="_blank"
               rel="noreferrer"
               className="flex items-center gap-2 hover:text-white transition-colors group"
             >
               <MapPin className="w-3.5 h-3.5 text-primary-red group-hover:scale-110 transition-transform" />
-              <span>18 Halliwell Avenue, Oldham, OL8 3DL</span>
+              <span>Confirm workshop address</span>
             </a>
           </div>
         </div>

@@ -1,3 +1,4 @@
+import InviteSeller from "./InviteSeller";
 import { getAdminSession } from "@/lib/auth/admin";
 import { getEbayEnvironment } from "@/lib/config/server-env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -32,7 +33,16 @@ export default async function Operations({
 }) {
   await connection();
   const params = await searchParams;
-  const session = await getAdminSession();
+  const session = await getAdminSession().catch(() => undefined);
+  if (session === undefined || !process.env.SUPABASE_SERVICE_ROLE_KEY)
+    return (
+      <main className={style}>
+        <h1>Workshop sign in</h1>
+        <p>
+          Administrator access is unavailable. Check the Supabase configuration.
+        </p>
+      </main>
+    );
   if (!session)
     return (
       <main className={style}>
@@ -151,9 +161,12 @@ export default async function Operations({
         </p>
         <div className="flex gap-4 my-3">
           {session.profile.role === "owner" && (
-            <form action="/api/ebay/connect" method="post">
-              <button>Authorise on eBay</button>
-            </form>
+            <>
+              <InviteSeller />
+              <form action="/api/ebay/connect" method="post">
+                <button>Authorise on eBay</button>
+              </form>
+            </>
           )}
           <form action="/api/ebay/sync" method="post">
             <button>Run next batch</button>

@@ -26,12 +26,15 @@ const digest = (c: EbayEnvConfig, state: string) =>
   createHmac("sha256", c.stateSecret)
     .update(c.environment + ":" + state)
     .digest("hex");
-export async function begin() {
+export async function begin(purpose: "owner" | "seller" | "invite" = "owner") {
   const c = config(),
     state = randomBytes(32).toString("hex");
   const { error } = await db()
     .from("ebay_connection_status")
-    .update({ state_digest: digest(c, state), state_deadline: date(600) })
+    .update({
+      state_digest: digest(c, purpose + ":" + state),
+      state_deadline: date(600),
+    })
     .eq("environment", c.environment)
     .select("environment")
     .single();
@@ -51,14 +54,17 @@ export async function begin() {
       }),
   };
 }
-export async function consume(state: string) {
+export async function consume(
+  state: string,
+  purpose: "owner" | "seller" | "invite" = "owner",
+) {
   const c = config();
   if (!/^[a-f0-9]{64}$/.test(state)) throw Error("Invalid callback");
   const { error } = await db()
     .from("ebay_connection_status")
     .update({ state_digest: null, state_deadline: null })
     .eq("environment", c.environment)
-    .eq("state_digest", digest(c, state))
+    .eq("state_digest", digest(c, purpose + ":" + state))
     .gt("state_deadline", date())
     .select("environment")
     .single();

@@ -1,3 +1,4 @@
+import Metrics from "@/components/common/Metrics";
 import type { Metadata } from "next";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/space-grotesk/index.css";
@@ -6,6 +7,7 @@ import SmoothScroll from "@/components/layout/SmoothScroll";
 import WhatsAppButton from "@/components/common/WhatsAppButton";
 
 export const metadata: Metadata = {
+  verification:{google:process.env.GOOGLE_SITE_VERIFICATION},
   metadataBase: new URL("https://kgautoelectronics.com"),
   robots: {
     index: process.env.SITE_INDEXABLE === "true",
@@ -105,7 +107,7 @@ export default function RootLayout({
           <div className="relative min-h-screen flex flex-col z-10">
             {children}
           </div>
-          <WhatsAppButton />
+          <WhatsAppButton /><Metrics/>
         </SmoothScroll>
       </body>
     </html>

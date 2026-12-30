@@ -29,6 +29,12 @@ export async function sync(actor?: string) {
     .limit(1)
     .maybeSingle();
   if (previous.error) throw previous.error;
+  if (
+    !actor &&
+    previous.data?.status === "success" &&
+    Date.parse(previous.data.started_at) > Date.now() - 7200000
+  )
+    return "current";
   const prior = checkpoint.safeParse(previous.data?.metadata);
   if (prior.success && prior.data.after > Date.now()) return "backoff";
   const stale = new Date(Date.now() - 300000).toISOString();

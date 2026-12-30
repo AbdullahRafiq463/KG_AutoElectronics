@@ -21,18 +21,15 @@ const contactCards = [
   },
   {
     icon: MapPin,
-    title: "Lab Location",
-    value: "KG Auto Electronics, 18 Halliwell Avenue Oldham, OL8 3DL",
-    href: "https://maps.google.com/?q=18+Halliwell+Avenue+Oldham+OL8+3DL",
-    actionText: "Get Directions",
+    title: "Workshop visits",
+    value: "Confirm the address before visiting",
+    href: "https://wa.me/447305330916?text=Please%20confirm%20the%20workshop%20address",
+    actionText: "Ask for directions",
   },
 ];
 
 
-const hours = [
-  { day: "Mon - Sat", time: "09:00 - 18:00" },
-  { day: "Sunday", time: "Closed" },
-];
+const hours = [{ day:"Visit times",time:"Please contact us first" }];
 
 export default function Contact() {
   const containerVariants = {
@@ -146,14 +143,11 @@ export default function Contact() {
             viewport={{ once: true }}
             className="lg:col-span-6 h-[300px] lg:h-auto min-h-[290px] rounded-2xl overflow-hidden border border-white/5 shadow-2xl relative bg-[#141414]"
           >
-            <iframe
-              title="KG Auto Electronics Google Maps Location"
-              src="https://maps.google.com/maps?q=18%20Halliwell%20Avenue%20Oldham%20OL8%203DL&t=&z=15&ie=UTF8&iwloc=&output=embed"
-              className="absolute inset-0 w-full h-full border-0 filter invert grayscale opacity-80 hover:opacity-100 transition-opacity duration-300"
-              allowFullScreen
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-            />
+            <div className="flex flex-col justify-center h-full p-8 gap-4">
+              <h3 className="font-heading text-2xl">Sending a part by post?</h3>
+              <p>Send the vehicle make, model, fault description and a clear photo of the part label. We’ll check the details and confirm where to send it.</p>
+              <a href="#booking" className="text-red-400 underline">Start a repair enquiry</a>
+            </div>
           </motion.div>
         </div>
       </div>

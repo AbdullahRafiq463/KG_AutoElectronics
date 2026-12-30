@@ -24,6 +24,7 @@ export interface ServiceImage {
 }
 
 export interface ServiceCategoryRow {
+  environment:EbayEnvironment;
   id: string;
   ebay_category_id: string;
   name: string;
@@ -34,6 +35,7 @@ export interface ServiceCategoryRow {
 }
 
 export interface ServiceRow {
+  environment:EbayEnvironment;
   id: string;
   ebay_item_id: string;
   slug: string;
@@ -72,6 +74,7 @@ export interface ServiceRow {
  * publish_block_reasons, sync_warnings, and internal sync/audit timestamps.
  */
 export interface PublicServiceViewRow {
+  last_synced_at:string;
   id: string;
   ebay_item_id: string;
   slug: string;
@@ -111,6 +114,10 @@ export interface ServicePartNumberRow {
 }
 
 export interface EnquiryRow {
+  oem_part_number:string|null;
+  attachments_ready:boolean;
+  notification_attempts:number;
+  retry_after:string|null;
   id: string;
   reference_number: string;
   service_id: string | null;

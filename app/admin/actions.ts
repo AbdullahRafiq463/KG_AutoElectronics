@@ -1,4 +1,5 @@
 "use server";
+import { bootstrapOwner } from "@/lib/auth/bootstrap";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -10,12 +11,13 @@ import { notify } from "@/lib/enquiries/service";
 export async function login(f: FormData) {
   await limit("login:" + extractClientIp(await headers()), 8);
   const sb = await client();
-  const { error } = await sb.auth.signInWithPassword({
+  const { data, error } = await sb.auth.signInWithPassword({
     email: String(f.get("email")).trim(),
     password: String(f.get("password")),
   });
-  if (!error) {
+  if (!error && data.user) {
     try {
+      await bootstrapOwner(data.user);
       await requireAdmin();
     } catch {
       await sb.auth.signOut({ scope: "local" });
@@ -59,4 +61,13 @@ export async function retry(f: FormData) {
   await limit("retry:" + admin.user.id, 20);
   await notify(z.uuid().parse(f.get("id")));
   revalidatePath("/admin");
+}
+
+export async function invitation() {
+  if ((await requireAdmin()).profile.role !== "owner")
+    throw Error("Owner required");
+  const { begin } = await import("@/lib/ebay/auth");
+  const { SITE_CONFIG } = await import("@/lib/config/site");
+  const { state } = await begin("invite");
+  return SITE_CONFIG.url + "/seller#" + state;
 }
