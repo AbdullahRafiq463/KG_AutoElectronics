@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         ok: true,
-
+        attachmentsReady: result.attachmentsReady,
         referenceNumber: result.referenceNumber,
       },
       { status: 201 },

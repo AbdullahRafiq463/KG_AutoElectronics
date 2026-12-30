@@ -231,13 +231,14 @@ export default async function Operations({
             {!r.attachments_ready && (
               <p>Incomplete upload. Review before replying.</p>
             )}
-            {r.enquiry_attachments.map(
-              (a: { id: string; original_filename: string }) => (
-                <a key={a.id} href={"/admin/file/" + a.id}>
-                  Download {a.original_filename}
-                </a>
-              ),
-            )}
+            {r.attachments_ready &&
+              r.enquiry_attachments.map(
+                (a: { id: string; original_filename: string }) => (
+                  <a key={a.id} href={"/admin/file/" + a.id}>
+                    Download {a.original_filename}
+                  </a>
+                ),
+              )}
             <form action={save} className="grid gap-2">
               <input type="hidden" name="id" value={r.id} />
               <select
@@ -258,7 +259,7 @@ export default async function Operations({
               <button>Save changes</button>
             </form>
             <p>Notification · {r.email_notification_status}</p>
-            {r.email_notification_status !== "sent" && r.attachments_ready && (
+            {r.email_notification_status !== "sent" && (
               <form action={retry}>
                 <input type="hidden" name="id" value={r.id} />
                 <button>Retry notification</button>

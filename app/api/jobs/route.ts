@@ -13,7 +13,6 @@ export async function GET(req: Request) {
     const due = await db()
       .from("enquiries")
       .select("id")
-      .eq("attachments_ready", true)
       .neq("email_notification_status", "sent")
       .lte("retry_after", new Date().toISOString())
       .order("retry_after")

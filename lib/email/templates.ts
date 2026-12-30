@@ -29,6 +29,7 @@ export interface EnquiryEmailPayload {
   preferredContactMethod: PreferredContactMethod;
   preferredDate: string | null;
   preferredTime: string | null;
+  attachmentsReady: boolean;
   attachmentFilenames: string[];
 }
 
@@ -73,9 +74,11 @@ export function buildBusinessEnquiryNotificationEmail(
     ],
     [
       "Attachments",
-      payload.attachmentFilenames.length > 0
-        ? `${payload.attachmentFilenames.length} file(s): ${payload.attachmentFilenames.join(", ")}`
-        : "None",
+      !payload.attachmentsReady
+        ? "Incomplete upload. Ask the customer for the files."
+        : payload.attachmentFilenames.length > 0
+          ? `${payload.attachmentFilenames.length} file(s): ${payload.attachmentFilenames.join(", ")}`
+          : "None",
     ],
   ];
 

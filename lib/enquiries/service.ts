@@ -24,6 +24,7 @@ export interface CreateEnquiryResult {
   enquiryId: string;
   referenceNumber: string;
   emailStatus: EmailNotificationStatus;
+  attachmentsReady: boolean;
 }
 
 function generateEnquiryReference(): string {
@@ -115,70 +116,57 @@ export async function createEnquiry(
     );
   }
 
-  const uploadedPaths: string[] = [];
-
-  try {
-    for (const attachment of attachments) {
-      const storagePath = buildPrivateAttachmentPath(
-        insertedEnquiry.id,
-        attachment.mimeType,
-      );
-
-      const { error: uploadError } = await supabase.storage
-        .from(ENQUIRY_ATTACHMENTS_BUCKET)
-        .upload(storagePath, attachment.buffer, {
-          contentType: attachment.mimeType,
-          upsert: false,
-        });
-
-      if (uploadError) {
-        throw new ExternalServiceError(
-          "Failed to store enquiry attachment securely.",
-        );
-      }
-
-      uploadedPaths.push(storagePath);
-
-      const { error: metaError } = await supabase
+  // Register all expected objects atomically before writing to private Storage.
+  // A timeout leaves a traceable enquiry even when a transfer partially succeeds.
+  let attachmentsReady = attachments.length === 0;
+  if (attachments.length) {
+    try {
+      const planned = attachments.map((a) => ({
+        enquiry_id: insertedEnquiry.id,
+        storage_bucket: ENQUIRY_ATTACHMENTS_BUCKET,
+        storage_path: buildPrivateAttachmentPath(
+          insertedEnquiry.id,
+          a.mimeType,
+        ),
+        original_filename: a.sanitizedFilename,
+        mime_type: a.mimeType,
+        file_size_bytes: a.sizeBytes,
+      }));
+      const registered = await supabase
         .from("enquiry_attachments")
-        .insert({
-          enquiry_id: insertedEnquiry.id,
-          storage_bucket: ENQUIRY_ATTACHMENTS_BUCKET,
-          storage_path: storagePath,
-          original_filename: attachment.originalFilename,
-          mime_type: attachment.mimeType,
-          file_size_bytes: attachment.sizeBytes,
-        });
-
-      if (metaError) {
-        throw new DatabaseError(
-          "Failed to record enquiry attachment metadata.",
-        );
+        .insert(planned);
+      if (registered.error)
+        throw new DatabaseError("Attachment registration failed.");
+      for (const [index, attachment] of attachments.entries()) {
+        const result = await supabase.storage
+          .from(ENQUIRY_ATTACHMENTS_BUCKET)
+          .upload(planned[index].storage_path, attachment.buffer, {
+            contentType: attachment.mimeType,
+            upsert: false,
+          });
+        if (result.error) throw new ExternalServiceError("Upload interrupted.");
       }
-    }
-    if (attachments.length) {
-      const ready = await supabase
+      const done = await supabase
         .from("enquiries")
         .update({ attachments_ready: true })
-        .eq("id", insertedEnquiry.id);
-      if (ready.error)
-        throw new DatabaseError("Could not confirm attachments.");
-    }
-  } catch (err) {
-    const storage = supabase.storage.from(ENQUIRY_ATTACHMENTS_BUCKET);
-    if (!uploadedPaths.length || !(await storage.remove(uploadedPaths)).error) {
-      await supabase
-        .from("enquiries")
-        .delete()
         .eq("id", insertedEnquiry.id)
-        .eq("attachments_ready", false);
+        .select("id")
+        .single();
+      attachmentsReady = !done.error;
+    } catch {
+      // Never remove a saved enquiry or a possibly committed file on ambiguous errors.
+      attachmentsReady = false;
     }
-    throw err;
   }
   const emailStatus = await notify(insertedEnquiry.id).catch(
     () => "pending" as const,
   );
-  return { enquiryId: insertedEnquiry.id, referenceNumber, emailStatus };
+  return {
+    enquiryId: insertedEnquiry.id,
+    referenceNumber,
+    emailStatus,
+    attachmentsReady,
+  };
 }
 
 export async function notify(id: string): Promise<EmailNotificationStatus> {
@@ -187,7 +175,6 @@ export async function notify(id: string): Promise<EmailNotificationStatus> {
     .from("enquiries")
     .select("*,enquiry_attachments(original_filename)")
     .eq("id", id)
-    .eq("attachments_ready", true)
     .single();
   if (error || !input) throw new DatabaseError("Enquiry unavailable.");
   if (input.email_notification_status === "sent") return "sent";
@@ -207,6 +194,7 @@ export async function notify(id: string): Promise<EmailNotificationStatus> {
     preferredContactMethod: input.preferred_contact_method,
     preferredDate: input.preferred_date || null,
     preferredTime: input.preferred_time || null,
+    attachmentsReady: input.attachments_ready,
     attachmentFilenames: input.enquiry_attachments.map(
       (a: { original_filename: string }) => a.original_filename,
     ),

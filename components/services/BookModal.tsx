@@ -1,5 +1,5 @@
 "use client";
-import {conversion} from "@/components/common/Metrics";
+import { conversion } from "@/components/common/Metrics";
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -52,6 +52,7 @@ export default function BookModal({ service, onClose }: BookModalProps) {
   const [attachments, setAttachments] = useState<File[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [missingFiles, setMissingFiles] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
 
   if (!service && !selectedServiceId) return null;
@@ -141,6 +142,7 @@ export default function BookModal({ service, onClose }: BookModalProps) {
         return;
       }
 
+      setMissingFiles(payload.attachmentsReady === false);
       setSubmittedRef(payload.referenceNumber);
       conversion("generate_lead");
     } catch {
@@ -209,6 +211,13 @@ export default function BookModal({ service, onClose }: BookModalProps) {
               <h3 className="font-heading text-2xl font-bold text-white">
                 Repair Enquiry Received!
               </h3>
+              {missingFiles && (
+                <p role="alert" className="text-amber-300 mb-3">
+                  Your enquiry is saved, but we could not confirm all the
+                  attachments. Send the files by WhatsApp with this reference.
+                  You do not need to submit the form again.
+                </p>
+              )}
               <p className="text-sm font-body text-neutral-300 max-w-md mx-auto">
                 Thank you,{" "}
                 <span className="text-white font-bold">{customerName}</span>.

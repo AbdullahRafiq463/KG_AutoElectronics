@@ -1,5 +1,5 @@
 "use client";
-import {conversion} from "@/components/common/Metrics";
+import { conversion } from "@/components/common/Metrics";
 
 import { useState } from "react";
 import { useForm } from "react-hook-form";
@@ -38,6 +38,7 @@ export default function Appointment({
 }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [missingFiles, setMissingFiles] = useState(false);
   const [submittedRef, setSubmittedRef] = useState<string | null>(null);
   const [submittedVehicle, setSubmittedVehicle] = useState<string>("");
   const [attachments, setAttachments] = useState<File[]>([]);
@@ -165,6 +166,7 @@ export default function Appointment({
           .filter(Boolean)
           .join(" · "),
       );
+      setMissingFiles(payload.attachmentsReady === false);
       setSubmittedRef(payload.referenceNumber);
       conversion("generate_lead");
       setAttachments([]);
@@ -649,6 +651,13 @@ export default function Appointment({
                 <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-tight text-white mb-3">
                   Repair Enquiry Received
                 </h3>
+                {missingFiles && (
+                  <p role="alert" className="text-amber-300 mb-3">
+                    Your enquiry is saved, but we could not confirm all the
+                    attachments. Send the files by WhatsApp with this reference.
+                    You do not need to submit the form again.
+                  </p>
+                )}
 
                 <p className="font-body text-sm text-neutral-400 max-w-md leading-relaxed mb-8">
                   Your enquiry has been saved with reference{" "}

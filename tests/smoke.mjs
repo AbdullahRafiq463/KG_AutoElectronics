@@ -4,13 +4,26 @@ import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 let saved, notification;
+const events = [];
 const api = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const path = req.url.split("?")[0];
   res.setHeader("Content-Type", "application/json");
   if (path.endsWith("consume_enquiry_limit")) return res.end("true");
+  if (path === "/rest/v1/enquiry_attachments") {
+    events.push("metadata");
+    saved.enquiry_attachments = JSON.parse(raw);
+    return res.end("[]");
+  }
+  if (path.startsWith("/storage/v1/object/")) {
+    events.push("upload");
+    res.statusCode = 503;
+    return res.end(JSON.stringify({ message: "Simulated interruption" }));
+  }
   if (path === "/rest/v1/enquiries") {
+    if (req.method === "DELETE") events.push("deleted");
+
     if (req.method === "POST")
       saved = {
         ...JSON.parse(raw),
@@ -108,12 +121,18 @@ try {
       assert.equal(info.overflow, 0);
     }
     const contact = await page.locator("#contact").textContent();
-    assert.match(contact,/18 Halliwell Avenue Oldham, OL8 3DL/);
-    assert.match(contact,/09:00 - 18:00/);
-    assert.equal(await page.locator("#testimonials").count(),1);
-    assert.match(await page.locator("header").first().textContent(),/100% Positive eBay Feedback/);
-    assert.match(await page.locator("#contact iframe").getAttribute("src"),/18%20Halliwell%20Avenue%20Oldham/);
-    if (width === 390) {
+    assert.match(contact, /18 Halliwell Avenue Oldham, OL8 3DL/);
+    assert.match(contact, /09:00 - 18:00/);
+    assert.equal(await page.locator("#testimonials").count(), 1);
+    assert.match(
+      await page.locator("header").first().textContent(),
+      /100% Positive eBay Feedback/,
+    );
+    assert.match(
+      await page.locator("#contact iframe").getAttribute("src"),
+      /18%20Halliwell%20Avenue%20Oldham/,
+    );
+    {
       for (const [id, value] of Object.entries({
         customer_name: "Test Driver",
         email: "test@example.invalid",
@@ -124,6 +143,14 @@ try {
       }))
         await page.locator("#" + id).fill(value);
       await page.locator('[name="oem_part_number"]').fill("ABC123");
+      if (width === 1440)
+        await page
+          .locator("#enquiry_attachments")
+          .setInputFiles({
+            name: "test.png",
+            mimeType: "image/png",
+            buffer: Buffer.from("89504e470d0a1a0a00000000", "hex"),
+          });
       const pending = page.waitForResponse(
         (r) => r.url().endsWith("/api/enquiries"),
         { timeout: 12000 },
@@ -133,6 +160,14 @@ try {
         .evaluate((form) => form.requestSubmit());
       const response = await pending;
       assert.equal(response.status(), 201, await response.text());
+      const result = await response.json();
+      assert.equal(result.attachmentsReady, width === 390);
+      if (width === 1440) {
+        assert.deepEqual(events, ["metadata", "upload"]);
+        await page
+          .getByText(/could not confirm all the attachments/)
+          .waitFor({ timeout: 6000 });
+      }
       assert.equal(saved.oem_part_number, "ABC123");
       assert.equal(notification.email_notification_status, "skipped");
       await page
