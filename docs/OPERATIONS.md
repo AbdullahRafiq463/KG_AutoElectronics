@@ -10,7 +10,6 @@ Use the Vercel project settings under Environment Variables for the deployment b
 | NEXT_PUBLIC_SUPABASE_URL | https://rslsskcftspkmtncbual.supabase.co |
 | NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY | Supabase project settings → API Keys → publishable key for browser and session requests |
 | SUPABASE_SERVICE_ROLE_KEY | Supabase project settings → API Keys → server secret or legacy service role key. Server only. Use separate projects for untrusted environments. |
-| KG_INITIAL_OWNER_EMAIL and KG_INITIAL_OWNER_ID | Temporary, server only. Set to the approved owner's verified Supabase Auth email and matching UUID. |
 | RESEND_API_KEY | Resend dashboard → API Keys → sending key scoped to the verified sender domain |
 | EMAIL_FROM | Mailbox on that verified domain. Verify SPF and DKIM before testing. |
 | ENQUIRY_NOTIFICATION_EMAIL | Business inbox, default kgautoelectronics@gmail.com |
@@ -29,11 +28,9 @@ Use the Vercel project settings under Environment Variables for the deployment b
 
 Generate each random value independently with a secure password manager or openssl rand -hex 32. Never reuse an API key as a vault key.
 
-## First owner
+## Administrator access
 
-1. In Supabase Authentication → Users create the designated account through a trusted private flow. Verify mailbox control, set a strong private password and confirm the exact user ID. Check signup restrictions and MFA before admitting real enquiries.
-2. Set both temporary owner variables. After redeploying, sign in at /admin. The server requires a matching Auth user ID and verified address, and an empty profile table. It never accepts a role from the browser.
-3. Confirm the owner profile, remove the two bootstrap variables and redeploy. Test a different unauthorised user. Never share the owner login with a seller.
+The first owner was assigned to the verified Supabase Auth account. The one-time login bootstrap has been removed. No owner variables are required. Remove any KG_INITIAL_OWNER_ID and KG_INITIAL_OWNER_EMAIL values from deployment settings. Sign in at /admin using the verified account. Before granting further access, verify the Auth ID and privileges through an authorised operator. A seller link does not grant access to enquiries.
 
 ## Sandbox eBay
 
@@ -57,7 +54,7 @@ After Sandbox verification and production clearance, the website owner generates
 
 ## Release controls and recovery
 
-- Leave EBAY_PRODUCTION_AUTH_APPROVED, EBAY_IMPORT_APPROVED, EBAY_DISPLAY_APPROVED, EBAY_ENQUIRIES_APPROVED, EBAY_INDEX_APPROVED, EBAY_SYNC_ENABLED, BUSINESS_CLAIMS_VERIFIED and SITE_INDEXABLE unset by default. A switch activates only with the literal value true. Set the corresponding EBAY_PRODUCTION_* keyset independently. Separate seller approval from display and licensing approval.
+- Leave EBAY_PRODUCTION_AUTH_APPROVED, EBAY_IMPORT_APPROVED, EBAY_DISPLAY_APPROVED, EBAY_ENQUIRIES_APPROVED, EBAY_INDEX_APPROVED, EBAY_SYNC_ENABLED and SITE_INDEXABLE unset by default. A switch activates only with the literal value true. Set the corresponding EBAY_PRODUCTION_* keyset independently. Separate seller approval from display and licensing approval.
 - Confirm [eBay licensing](https://developer.ebay.com/join/api-license-agreement), [account deletion](https://developer.ebay.com/marketplace-account-deletion), [API call limits](https://developer.ebay.com/develop/get-started/api-call-limits) and [hosting limits](https://vercel.com/docs/cron-jobs/usage-and-pricing). Do not assume an exemption. If direct enquiries are not allowed, keep an isolated eBay-only display linking back to eBay and independently authored workshop enquiries.
 - Keep the worker disabled on repeated failures. Inspect admin history, correct identity or quota problems, and resume one batch. Never force missing records inactive after a partial run. Confirm stable manifests and enforce content deletion rules before production.
 - For email failures check the business mailbox, provider events and reference first. Failed notifications with retry times are retried by the job endpoint, up to five attempts. Only manually retry after checking for duplicates. Inspect incomplete attachment records and reconcile private objects before any manual cleanup.

@@ -15,7 +15,7 @@ const navItems = [
   { label: "Why Us", href: "/why-us" },
   { label: "Process", href: "/process" },
   { label: "Gallery", href: "/gallery" },
-
+  { label: "Testimonials", href: "#testimonials" },
   { label: "FAQs", href: "#faqs" },
   { label: "Contact", href: "#contact" },
 ];

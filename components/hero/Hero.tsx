@@ -63,8 +63,7 @@ export default function Hero({
             transition={{ duration: 0.6, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
             className="block sm:hidden font-body text-[13px] text-neutral-300 leading-snug mb-3"
           >
-            Describe the fault and share your part number. We’ll check
-            compatibility and confirm pricing before you send anything.
+            Precision component repairs for luxury vehicles. <span className="text-white font-semibold">Save up to 80%</span> over main dealer replacements.
           </motion.p>
 
           {/* Desktop Supporting Paragraph */}

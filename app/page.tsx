@@ -30,12 +30,12 @@ export default async function Home() {
       <Navbar />
       <main className="flex-1 w-full flex flex-col">
         <Hero options={options} />
-        {process.env.BUSINESS_CLAIMS_VERIFIED === "true" && <HeroTrustStrip />}
-        {process.env.BUSINESS_CLAIMS_VERIFIED === "true" && <TrustBar />}
+        <HeroTrustStrip />
+        <TrustBar />
         {display() ? <Catalogue home /> : <Services />}
         <AboutPreview />
         <BeforeAfter />
-        {process.env.BUSINESS_CLAIMS_VERIFIED === "true" && <Testimonials />}
+        <Testimonials />
         <Faq />
         <Appointment />
         <Contact />

@@ -200,7 +200,7 @@ export function buildCustomerAcknowledgementEmail(
       </div>
 
       <div style="padding:16px 28px;border-top:1px solid #262626;color:#9ca3af;font-size:12px;line-height:1.5;">
-        KG Auto Electronics • Confirm the delivery address with us before posting a part.<br />
+        KG Auto Electronics Ltd • ${escapeHtml(SITE_CONFIG.address.street)}, ${escapeHtml(SITE_CONFIG.address.locality)}, ${escapeHtml(SITE_CONFIG.address.postalCode)}<br />
         Phone / WhatsApp: +44 7305 330916 • Email: ${escapeHtml(SITE_CONFIG.email)}
       </div>
     </div>

@@ -2,6 +2,12 @@
 
 **Review build. Public launch is pending.** The source baseline is GitHub main at 282a9496413f25acfa41448f3f8aa00cd4ba4882. Local verification used the imported Next.js routes and their source dependencies. Static media and unrelated repository files remain in the GitHub base tree.
 
+## Oldham site and owner access
+
+The business owner confirmed the GitHub version of the company details. Restored the original header, homepage trust sections, testimonials, contact map, delivery address, privacy contact, email address block and AutoRepair metadata. The original contact card shows Saturday until 18:00 and the original structured data says 14:00. Both are preserved pending a specific correction.
+
+The verified Auth account now has one active owner profile. An authenticated database check confirmed self-read, denial of role edits and denial of OAuth credential reads. The temporary bootstrap has been removed. Browser checks cover the restored address, hours, map source and testimonials at both widths.
+
 ## Database
 
 Applied through Supabase to rslsskcftspkmtncbual, PostgreSQL 17.12, after a rollback rehearsal on an empty public schema. The rehearsal caught a generated-column foreign key issue. The revision uses a checked production-only environment for enquiry references. The two files were renamed to match the recorded remote versions. Do not replay them on this project.
@@ -25,8 +31,8 @@ The rollback tests used equal Sandbox and production IDs, denied Sandbox publica
 
 ## Remaining release gates
 
-1. Configure server secrets and bootstrap a verified owner as described in OPERATIONS.md. Check public signup settings, MFA, administrator recovery, backups and scoped access with the project owner.
+1. Configure server secrets and verify owner login as described in OPERATIONS.md. Check public signup settings, MFA, administrator recovery, backups and scoped access with the project owner.
 2. Verify Sandbox consent, decline, replay denial, refresh, revocation, pagination, duplicate imports, failure recovery, image formats, variations and actual compatibility. Validate call budgets, duration and hosting plan. Extend incremental detail refresh, retention cleanup, recovery for interrupted uploads and sync alerts before production. Current sync fetches every detail once per full cycle. A persistently invalid listing stops its batch. Keep imports off until these paths are verified.
 3. Obtain written clarification for eBay content display, enquiry links, retention of historical data, indexing and account deletion obligations. Retiring a listing currently hides it without purging all stored data. This is a production blocker. Keep the independent workshop enquiry path separate from eBay content.
-4. Resolve business information and legal claims. Check UK customer data transfers, processor terms, retention periods, analytics consent, and privacy wording. Supabase reports ap-southeast-1. The existing domain identifies Birmingham and the repository contains Oldham references. Never send a parcel without direct confirmation.
+4. Resolve business information and legal claims. Check UK customer data transfers, processor terms, retention periods, analytics consent, and privacy wording. Supabase reports ap-southeast-1. Use the confirmed Oldham details from the repository. The old domain lists Birmingham. Never send a parcel without direct confirmation.
 5. Check a controlled mail delivery and a signed-in admin session, private downloads, real uploads and cleanup. Complete mobile visual checks with assets, Lighthouse, redirects, Search Console and GA4 verification. Confirm existing DNS and MX records, backup, rollback and explicit cutover approval before touching the permanent domain. Test one approved live enquiry after cutover.

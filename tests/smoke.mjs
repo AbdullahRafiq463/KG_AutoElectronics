@@ -107,6 +107,12 @@ try {
       console.log(path, width, info);
       assert.equal(info.overflow, 0);
     }
+    const contact = await page.locator("#contact").textContent();
+    assert.match(contact,/18 Halliwell Avenue Oldham, OL8 3DL/);
+    assert.match(contact,/09:00 - 18:00/);
+    assert.equal(await page.locator("#testimonials").count(),1);
+    assert.match(await page.locator("header").first().textContent(),/100% Positive eBay Feedback/);
+    assert.match(await page.locator("#contact iframe").getAttribute("src"),/18%20Halliwell%20Avenue%20Oldham/);
     if (width === 390) {
       for (const [id, value] of Object.entries({
         customer_name: "Test Driver",

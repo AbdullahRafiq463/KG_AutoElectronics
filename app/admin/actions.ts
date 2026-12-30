@@ -1,5 +1,4 @@
 "use server";
-import { bootstrapOwner } from "@/lib/auth/bootstrap";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -17,7 +16,6 @@ export async function login(f: FormData) {
   });
   if (!error && data.user) {
     try {
-      await bootstrapOwner(data.user);
       await requireAdmin();
     } catch {
       await sb.auth.signOut({ scope: "local" });
