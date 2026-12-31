@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { listingURL, approvedImage } from "../lib/services/publish-eligibility";
 import { sanitizeEbayHtml } from "../lib/security/sanitize-html";
 import { parseXML } from "../lib/ebay/trading";
-import { normalize, validManifest } from "../lib/ebay/normalize";
+import { normalizeBatch, normalize, validManifest } from "../lib/ebay/normalize";
 import { open, seal } from "../lib/ebay/vault";
 import { validateUploadedAttachment } from "../lib/security/file-validation";
 import { boundedBody } from "../lib/security/body";
@@ -106,4 +106,20 @@ test("enquiry validation", () => {
     !enquirySubmissionSchema.safeParse({ ...data, vehicle_year: "9999" })
       .success,
   );
+});
+
+test("invalid detail is isolated but a seller mismatch stops the batch", () => {
+  const detail = (key: string, link: string, seller = "tester") => ({
+    id: key,
+    item: parseXML(`<Item><Site>UK</Site><Title>Repair</Title><ItemID>${key}</ItemID>
+      <Seller><UserID>${seller}</UserID></Seller>
+      <SellingStatus><ListingStatus>Active</ListingStatus></SellingStatus>
+      <ListingDetails><ViewItemURL>${link}</ViewItemURL></ListingDetails></Item>`),
+  });
+  const invalid = detail("123456789013", "https://example.invalid/");
+  const good = detail(id, url);
+  const batch = normalizeBatch([invalid, good], "production", "tester");
+  assert.deepEqual(batch.rejected, [invalid.id]);
+  assert.deepEqual(batch.rows.map(row => row.ebay_item_id), [id]);
+  assert.throws(() => normalizeBatch([good, detail(id, url, "wrong")], "production", "tester"));
 });

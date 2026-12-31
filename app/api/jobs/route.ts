@@ -6,7 +6,9 @@ import { notify } from "@/lib/enquiries/service";
 export const maxDuration = 60;
 export async function GET(req: Request) {
   try {
-    const auth = Buffer.from(req.headers.get("authorization") || ""),
+    const header = req.headers.get("authorization");
+    if (!header?.startsWith("Bearer ")) return new Response(null, { status: 401 });
+    const auth = Buffer.from(header),
       expected = Buffer.from("Bearer " + getCronSecret());
     if (auth.length !== expected.length || !timingSafeEqual(auth, expected))
       return new Response(null, { status: 401 });

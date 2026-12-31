@@ -27,6 +27,8 @@ function pairs(list?: Xml) {
       ),
   );
 }
+export class InvalidListing extends Error {}
+
 export function normalize(
   item: Xml,
   id: string,
@@ -35,17 +37,20 @@ export function normalize(
 ) {
   if (
     item.text("ItemID") !== id ||
-    item.text("Seller.UserID") !== seller ||
+    item.text("Seller.UserID") !== seller
+  )
+    throw Error("Verify seller and item identity");
+  if (
     item.text("Site") !== "UK" ||
     item.text("SellingStatus.ListingStatus") !== "Active"
   )
-    throw Error("Verify listing");
+    throw new InvalidListing("Verify listing");
   const listing_url = listingURL(
     item.text("ListingDetails.ViewItemURL"),
     environment,
     id,
   );
-  if (!listing_url) throw Error("Invalid URL");
+  if (!listing_url) throw new InvalidListing("Invalid URL");
   const images = (item.at("PictureDetails")?.all("PictureURL") || [])
     .map((x) => x.value.trim())
     .filter(approvedImage)
@@ -107,4 +112,23 @@ export function validManifest(ids: string[], expected: number) {
     new Set(ids).size === expected &&
     ids.every((id) => /^[1-9][0-9]{8,14}$/.test(id))
   );
+}
+
+/** Only skip known listing validation errors. Identity and transport failures abort. */
+export function normalizeBatch(
+  items: { item: Xml; id: string }[],
+  environment: EbayEnvironment,
+  seller: string,
+) {
+  const rows: ReturnType<typeof normalize>[] = [];
+  const rejected: string[] = [];
+  for (const { item, id } of items) {
+    try {
+      rows.push(normalize(item, id, environment, seller));
+    } catch (error) {
+      if (!(error instanceof InvalidListing)) throw error;
+      rejected.push(id);
+    }
+  }
+  return { rows, rejected };
 }

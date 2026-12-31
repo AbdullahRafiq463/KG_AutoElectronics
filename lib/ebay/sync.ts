@@ -2,10 +2,11 @@ import "server-only";
 import { createSupabaseAdminClient as db } from "@/lib/supabase/admin";
 import { config, token } from "./auth";
 import { trading } from "./trading";
-import { normalize, validManifest } from "./normalize";
+import { normalizeBatch, validManifest } from "./normalize";
 import { z } from "zod";
 const checkpoint = z.object({
   ids: z.array(z.string().regex(/^[1-9][0-9]{8,14}$/)),
+  rejected: z.array(z.string().regex(/^[1-9][0-9]{8,14}$/)).default([]),
   next: z.number().int().nonnegative(),
   seller: z.string(),
   start: z.string().datetime(),
@@ -74,6 +75,7 @@ export async function sync(actor?: string) {
       : {
           ids: [] as string[],
           next: 0,
+          rejected: [] as string[],
           seller: c.seller,
           start: now(),
           after: 0,
@@ -136,18 +138,39 @@ export async function sync(actor?: string) {
           );
           const item = result.at("Item");
           if (!item) throw Error();
-          return normalize(item, id, environment, c.seller);
+          return { item, id };
         }),
       );
-      const write = await client
-        .from("services")
-        .upsert(results, { onConflict: "environment,ebay_item_id" });
-      if (write.error) throw write.error;
+      const { rows, rejected } = normalizeBatch(results, environment, c.seller);
+      if (rows.length) {
+        const write = await client
+          .from("services")
+          .upsert(rows, { onConflict: "environment,ebay_item_id" });
+        if (write.error) throw write.error;
+      }
+      state.rejected.push(...rejected);
       state.next += results.length;
-      await update({ metadata: state, records_received: state.next });
+      await update({ metadata: state, records_received: state.next - state.rejected.length });
     }
     const done = state.next === state.ids.length;
     let removed = 0;
+    // Never retire listings or advance freshness after a rejected detail.
+    if (done && state.rejected.length) {
+      await client.from("ebay_connection_status")
+        .update({ last_sync_status: "failed", last_error: "Check rejected listings" })
+        .eq("environment", environment);
+      await update({
+        status: "failed",
+        completed_at: now(),
+        error_summary: state.rejected.length + " rejected. Check item IDs: " +
+          state.rejected.slice(0, 5).join(", "),
+        metadata: {
+          ...state, ids: [], next: 0, rejected: [],
+          rejected_ids: state.rejected, after: Date.now() + 600000,
+        },
+      });
+      return "failed";
+    }
     if (done) {
       const confirmed = await manifest();
       if (confirmed.join() !== state.ids.join()) {
