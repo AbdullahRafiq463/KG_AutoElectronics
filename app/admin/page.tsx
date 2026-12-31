@@ -1,3 +1,4 @@
+import { operationsReadiness } from "@/lib/config/operations";
 import InviteSeller from "./InviteSeller";
 import { getAdminSession } from "@/lib/auth/admin";
 import { getEbayEnvironment } from "@/lib/config/server-env";
@@ -131,6 +132,14 @@ export default async function Operations({
   ]);
   if ([rows, fresh, active, listings, account, logs].some((r) => r.error))
     throw Error("Operations data unavailable");
+  const connected = account.data?.is_connected === true;
+  const ready = operationsReadiness(connected);
+  const syncMessage = new Map([
+    ["partial", "Batch saved. Run the next batch to continue."],
+    ["success", "Reconciliation complete."],
+    ["backoff", "The worker is waiting before retrying. Check the latest sync log."],
+    ["failed", "Some listings were rejected. Review the sync history."],
+  ]).get(params.sync || "");
   const link = (p: number) =>
     "/admin?" +
     new URLSearchParams({ q, status: status || "", page: String(p) });
@@ -142,31 +151,49 @@ export default async function Operations({
           <button>Sign out</button>
         </form>
       </header>
-      <section className="grid grid-cols-3 gap-3">
+      <section className="grid grid-cols-3 gap-2 text-sm sm:text-base">
         {[
           ["New", fresh.count],
           ["In progress", active.count],
           ["Published", listings.count],
         ].map(([label, n]) => (
-          <div key={label} className="bg-neutral-900 rounded-xl p-4">
+          <div key={label} className="bg-neutral-900 rounded-xl p-2 sm:p-4">
             {label}
             <strong className="block text-3xl">{n}</strong>
           </div>
         ))}
       </section>
-      <details className="border border-white/20 p-4 rounded-xl">
+      {!ready.mail && (
+        <p className="rounded-xl border border-amber-400/30 p-4 text-amber-200">
+          Email notifications are off. Check new enquiries here until a sending
+          key and verified sender are configured.
+        </p>
+      )}
+      {params.ebay === "declined" && <p role="status">Seller consent declined.</p>}
+      {params.ebay === "failed" && <p role="alert">Connection failed. Check the seller account and start a fresh authorisation.</p>}
+      {syncMessage && <p role="status">{syncMessage}</p>}
+      <details className="border border-white/20 p-4 rounded-xl break-words">
+
         <summary>
           eBay · {environment} ·{" "}
           {account.data?.is_connected
             ? account.data.ebay_seller_username
-            : "Reconnect seller"}
+            : ready.ebay ? "Connect seller" : "Setup required"}
         </summary>
         <p>
           Last successful sync {account.data?.last_successful_sync_at || "—"}{" "}
           {account.data?.last_error}
         </p>
-        <div className="flex gap-4 my-3">
-          {session.profile.role === "owner" && (
+        {!ready.ebay ? (
+          <p>Configure the {environment} application, seller ID and OAuth secrets in Vercel before connecting.</p>
+        ) : !connected ? (
+          <p>Authorise the expected seller account or create a private seller link.</p>
+        ) : !ready.manual ? (
+          <p>Production imports are awaiting approval.</p>
+        ) : null}
+        {!ready.jobs && <p>Scheduled jobs are off. No worker secret is configured.</p>}
+        <div className="flex flex-wrap gap-4 my-3">
+          {ready.ebay && session.profile.role === "owner" && (
             <>
               <InviteSeller />
               <form action="/api/ebay/connect" method="post">
@@ -174,9 +201,9 @@ export default async function Operations({
               </form>
             </>
           )}
-          <form action="/api/ebay/sync" method="post">
+          {ready.manual && <form action="/api/ebay/sync" method="post">
             <button>Run next batch</button>
-          </form>
+          </form>}
         </div>
         {logs.data?.map((l) => (
           <p key={l.id}>
@@ -201,6 +228,7 @@ export default async function Operations({
         <button>Search</button>
       </form>
       <p>{rows.count} enquiries</p>
+      {!rows.count && (q || status) && <Link href="/admin">Clear filters</Link>}
       {rows.data?.map((r) => (
         <details
           className="border-t border-white/20 py-4 break-words"
@@ -265,7 +293,7 @@ export default async function Operations({
               <button>Save changes</button>
             </form>
             <p>Notification · {r.email_notification_status}</p>
-            {r.email_notification_status !== "sent" && (
+            {ready.mail && r.email_notification_status !== "sent" && (
               <form action={retry}>
                 <input type="hidden" name="id" value={r.id} />
                 <button>Retry notification</button>
