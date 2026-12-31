@@ -3,14 +3,21 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-let saved, notification;
+let saved, notification, limitMode = "allow", authCalls = 0;
 const events = [];
 const api = createServer(async (req, res) => {
   let raw = "";
   for await (const chunk of req) raw += chunk;
   const path = req.url.split("?")[0];
   res.setHeader("Content-Type", "application/json");
-  if (path.endsWith("consume_enquiry_limit")) return res.end("true");
+  if (path.endsWith("consume_enquiry_limit")) {
+    if (limitMode === "failure") {
+      res.statusCode = 403;
+      return res.end(JSON.stringify({ message: "private fixture error" }));
+    }
+    return res.end(JSON.stringify(limitMode === "allow"));
+  }
+  if (path.startsWith("/auth/v1/token")) authCalls++;
   if (path === "/rest/v1/enquiry_attachments") {
     events.push("metadata");
     saved.enquiry_attachments = JSON.parse(raw);
@@ -105,6 +112,22 @@ try {
     );
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
+    if (width === 390) {
+      for (const [mode, message] of [
+        ["deny", "Wait ten minutes"],
+        ["failure", "temporarily unavailable"],
+      ]) {
+        limitMode = mode;
+        await page.goto(base + "/admin", { waitUntil: "networkidle" });
+        await page.getByLabel("Email", { exact: true }).fill("fixture@example.invalid");
+        await page.getByLabel("Password", { exact: true }).fill("local-fixture");
+        await page.getByRole("button", { name: "Sign in", exact: true }).click();
+        await page.getByText(message, { exact: false }).waitFor({timeout: 7000});
+        assert.equal(authCalls, 0);
+        assert.doesNotMatch(await page.content(), /private fixture error/);
+      }
+      limitMode = "allow";
+    }
     for (const path of ["/services", "/"]) {
       const response = await page.goto(base + path, {
         waitUntil: "networkidle",

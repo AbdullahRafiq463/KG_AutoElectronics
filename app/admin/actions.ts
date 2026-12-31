@@ -1,4 +1,5 @@
 "use server";
+import { RateLimitError } from "@/lib/errors/app-error";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -8,7 +9,13 @@ import { requireAdmin } from "@/lib/auth/admin";
 import { limit, extractClientIp } from "@/lib/security/rate-limit";
 import { notify } from "@/lib/enquiries/service";
 export async function login(f: FormData) {
-  await limit("login:" + extractClientIp(await headers()), 8);
+  try {
+    await limit("login:" + extractClientIp(await headers()), 8);
+  } catch (error) {
+    redirect(error instanceof RateLimitError
+      ? "/admin?error=limited"
+      : "/admin?error=unavailable");
+  }
   const sb = await client();
   const { data, error } = await sb.auth.signInWithPassword({
     email: String(f.get("email")).trim(),

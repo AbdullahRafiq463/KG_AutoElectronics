@@ -65,7 +65,13 @@ export default async function Operations({
             placeholder="Password"
           />
           {params.error && (
-            <p role="alert">Sign in failed. Check your access.</p>
+            <p role="alert">
+              {params.error === "limited"
+                ? "Too many sign-in attempts. Wait ten minutes and try again."
+                : params.error === "unavailable"
+                  ? "Sign-in is temporarily unavailable. Try again later."
+                  : "Sign in failed. Check your access."}
+            </p>
           )}
           <button>Sign in</button>
         </form>
